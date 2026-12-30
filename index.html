@@ -7,17 +7,39 @@
 <meta name="description" content="Simulate a railway wheelset or a full vehicle in your browser, watch it in 3D, compare runs and download the video.">
 <meta property="og:title" content="Rail wheelset animator">
 <meta property="og:description" content="Simulate a railway wheelset or a full vehicle in your browser, watch it in 3D, compare runs and download the video.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="dynarails">
+<meta property="og:url" content="https://dynarails.github.io/">
+<meta property="og:image" content="https://dynarails.github.io/social-card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="3D view of a railway wheelset on curved track, with the name Rail wheelset animator">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#14181c">
+<link rel="canonical" href="https://dynarails.github.io/">
+<link rel="icon" href="favicon.ico" sizes="32x32">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="site.webmanifest">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@600;700&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<a class="skip" href="#panel">Skip to the settings</a>
+<div id="top">
+  <a class="brand" href="./"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="6" fill="#b3122a"/><path fill="#fff" d="M3 12.5h26v3.5H3z"/><g fill="#fff"><rect x="6" y="5.5" width="5" height="17.5" rx="1"/><rect x="21" y="5.5" width="5" height="17.5" rx="1"/><rect x="10" y="3.5" width="2.5" height="21.5" rx="1"/><rect x="19.5" y="3.5" width="2.5" height="21.5" rx="1"/></g><path fill="#ffb3bd" d="M4.5 24.5H9V29H4.5zM23 24.5h4.5V29H23z"/></svg>dynarails</a>
+  <nav class="scroll" aria-label="Sections">
+    <a href="#stage">Simulator</a><a href="#contact">Contact</a><a href="#charts">Results</a><a href="#study">Parameter study</a><a href="#stability">Stability</a><a href="#checks">Validation</a><a href="#about">About</a>
+  </nav>
+</div>
 <header>
   <h1>Rail wheelset animator</h1>
   <p>Simulate a wheelset or a full vehicle, compare runs, and analyse contact stress and stability.</p>
 </header>
 
 <nav id="presets" class="scroll" aria-label="Ready-made animations"></nav>
+
+<noscript><p class="noscript">The simulator needs JavaScript. Turn it on in your browser and reload the page.</p></noscript>
 
 <main>
   <section id="stage" aria-label="3D animation">
@@ -162,11 +184,25 @@
   </ul>
 </section>
 
-<footer class="band">
+<section id="about" class="band">
   <h2>What is being simulated</h2>
   <div class="two">
     <p>A wheelset or a full vehicle runs at constant speed on S1002 wheels and UIC60 rails at a 1:40 slope. At every step the program finds where the two shapes overlap, gets the pressure from Hertz theory and the friction forces from Kalker’s FASTSIM, then moves each wheelset sideways, vertically, in roll, yaw and spin. The vehicle adds a car body and two bogie frames with linear springs and dampers, 66 state variables in all. It runs entirely in your browser. “End” values are means over the last fifth of a ride, and the largest Y/Q uses a 2 m sliding mean.</p>
     <p>A run stops if a wheelset turns or shifts too far. In vehicle runs, “end” values for y, ψ and δ are the leading wheelset’s, and largest values are over all four. A car body on a curve sits inside the centreline by its chord offset, which its lateral offset includes. Use it to learn and compare, not to judge the safety of a real train. The setup follows Liu, Rismantab-Sany and Vollebregt, <a href="https://doi.org/10.1080/00423114.2025.2480819">Vehicle System Dynamics (2025)</a>.</p>
+  </div>
+</section>
+
+<footer>
+  <div class="foot">
+    <div><p class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="6" fill="#b3122a"/><path fill="#fff" d="M3 12.5h26v3.5H3z"/><g fill="#fff"><rect x="6" y="5.5" width="5" height="17.5" rx="1"/><rect x="21" y="5.5" width="5" height="17.5" rx="1"/><rect x="10" y="3.5" width="2.5" height="21.5" rx="1"/><rect x="19.5" y="3.5" width="2.5" height="21.5" rx="1"/></g><path fill="#ffb3bd" d="M4.5 24.5H9V29H4.5zM23 24.5h4.5V29H23z"/></svg>dynarails</p>
+      <p>Railway wheelset and vehicle dynamics in the browser. For learning and comparison, not for judging the safety of a real train.</p></div>
+    <nav aria-label="Project links"><h2>Project</h2>
+      <a href="https://github.com/dynarails/dynarails.github.io">Source code</a>
+      <a href="https://github.com/dynarails/dynarails.github.io/issues">Report a problem</a></nav>
+    <nav aria-label="References"><h2>References</h2>
+      <a href="https://doi.org/10.1080/00423114.2025.2480819">Liu et al., Vehicle System Dynamics (2025)</a>
+      <a href="https://www.universalmechanism.com/downloads/10/en/10_um_loco_manchester_benchmarks.pdf">Manchester Benchmarks manual</a>
+      <a href="https://threejs.org">3D view made with three.js</a></nav>
   </div>
 </footer>
 
@@ -180,5 +216,6 @@
 <script src="stability.js"></script>
 <script src="metadata.js"></script>
 <script src="app.js"></script>
+<script src="nav.js"></script>
 </body>
 </html>
