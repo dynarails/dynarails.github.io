@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Rail wheelset animator</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Simulate a railway wheelset or a full vehicle in your browser, watch it in 3D, compare runs and download the video.">
+<meta property="og:title" content="Rail wheelset animator">
+<meta property="og:description" content="Simulate a railway wheelset or a full vehicle in your browser, watch it in 3D, compare runs and download the video.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Rail wheelset animator</h1>
+  <p>Simulate a wheelset or a full vehicle, compare runs, and analyse contact stress and stability.</p>
+</header>
+
+<nav id="presets" class="scroll" aria-label="Ready-made animations"></nav>
+
+<main>
+  <section id="stage" aria-label="3D animation">
+    <canvas id="view" tabindex="0" aria-label="3D view of the wheelset. Drag to turn the camera, arrow keys also work."></canvas>
+    <div id="readout" aria-live="off"></div>
+    <div id="notices">
+      <p id="status" role="status">Loading the wheel and rail profiles…</p>
+      <div id="download" hidden><button id="download-video">Download video</button><p id="download-note" role="status"></p></div>
+    </div>
+    <div id="cams" class="scroll" role="group" aria-label="Camera"></div>
+    <div id="zoom"><button id="zoom-in" aria-label="Zoom in">+</button><button id="zoom-out" aria-label="Zoom out">−</button></div>
+  </section>
+
+  <div id="player">
+    <button id="play" aria-label="Pause"></button>
+    <input id="seek" type="range" min="0" max="1000" value="0" step="1" aria-label="Position in the animation">
+    <output id="clock">0.0 s</output>
+    <label>Playback <select id="playback-rate"></select></label>
+  </div>
+
+  <aside id="panel">
+    <form id="ride">
+      <h2>Track and ride</h2>
+      <fieldset id="model-kind" class="seg"><legend>Model</legend></fieldset>
+      <fieldset id="shape" class="seg"><legend>Track shape</legend></fieldset>
+      <div id="ride-fields"></div>
+      <label class="pick">Track condition
+        <select id="irregularity"><option value="none">Perfectly smooth</option><option value="low">Good track, light roughness</option><option value="high">Rough track</option></select>
+      </label>
+      <details id="model"><summary>Wheelset and contact model <span id="model-count"></span></summary>
+        <div id="model-fields"></div>
+        <button type="button" id="model-reset">Reset to the paper’s values</button>
+      </details>
+      <details id="suspension"><summary>Vehicle and suspension <span id="vehicle-count"></span></summary>
+        <p class="caution">Placeholder data. The defaults are recalled Manchester Benchmark values and have not been checked against its published table. Stiffness is per spring, one each side. There is no anti-roll bar or bump stop, so the car body rolls and sways more than a real one.</p>
+        <div id="vehicle-fields"></div>
+        <button type="button" id="vehicle-reset">Reset the vehicle</button>
+      </details>
+      <dl id="derived"></dl>
+      <label class="tick"><input type="checkbox" id="auto"> Simulate again after every change</label>
+      <div class="go"><button id="run" type="submit">Run simulation</button><p id="run-note"></p></div>
+    </form>
+    <form id="look">
+      <h2>Look</h2>
+      <fieldset id="sky" class="seg"><legend>Time of day</legend></fieldset>
+      <fieldset id="shell" class="seg"><legend>Car body</legend></fieldset>
+      <fieldset id="paint" class="swatches"><legend>Wheel and body colour</legend></fieldset>
+      <div id="look-fields"></div>
+      <label class="tick"><input type="checkbox" id="show-forces" checked> Force arrows</label>
+      <label class="tick"><input type="checkbox" id="show-patches" checked> Contact patches (drawn 4× in wide views)</label>
+      <label class="tick"><input type="checkbox" id="show-scenery" checked> Trees and masts</label>
+    </form>
+    <div id="share">
+      <h2>Save and share</h2>
+      <div class="row"><button id="save-video">Download video</button><button id="save-image">Save picture</button><button id="save-data">Save data</button></div>
+      <p class="hint">File names list the settings. Videos also hold the full list in their comment, and open here again.</p>
+      <div class="row"><button id="load-video">Load settings from a video</button><input id="video-file" type="file" accept="video/mp4,video/webm" hidden></div>
+      <label class="code" for="code">Setup code <span>Send it to someone and they get this animation</span></label>
+      <div class="row"><input id="code" autocomplete="off" spellcheck="false"><button id="copy">Copy</button><button id="load">Load</button></div>
+      <p id="share-note" role="status"></p>
+    </div>
+  </aside>
+</main>
+
+<section id="contact" class="band">
+  <div class="head"><h2>Wheel/rail contact</h2><label id="axle-pick">Wheelset shown <select id="axle"></select></label></div>
+  <p>True-scale slices through both wheels, seen from behind. The red line is the contact patch, and the arrow is the force on the wheel.</p>
+  <div class="two">
+    <figure><canvas id="sec-L"></canvas><figcaption id="cap-L">Left wheel</figcaption></figure>
+    <figure><canvas id="sec-R"></canvas><figcaption id="cap-R">Right wheel</figcaption></figure>
+  </div>
+  <div class="head"><h3>Stress in the contact patch</h3><label>Show <select id="patch-show"><option value="shear">shear stress |τ|</option><option value="hertz">normal pressure p</option><option value="use">adhesion used |τ| / μp</option></select></label></div>
+  <p>The most loaded patch of each wheel, from above, rolling to the right. Arrows show the friction stress on the wheel, and dots mark the slip zone. FASTSIM is evaluated here on a 40 × 40 grid.</p>
+  <div class="two">
+    <figure><canvas id="patch-L"></canvas><figcaption id="pcap-L"></figcaption></figure>
+    <figure><canvas id="patch-R"></canvas><figcaption id="pcap-R"></figcaption></figure>
+  </div>
+</section>
+
+<section id="charts" class="band">
+  <h2 id="result">Results</h2>
+  <p>Every run stays here, so change one parameter, run again, and the curves overlay. Click a chart to jump to that moment.</p>
+  <div class="scroll"><table id="runs"></table></div>
+  <div class="tools"><button id="save-runs">Save table</button><button id="clear-runs">Clear other runs</button>
+    <label id="axle-pick-2">Wheelset shown <select id="axle-2"></select></label><label>Charts against <select id="x-axis"><option value="t">time</option><option value="s">distance</option></select></label></div>
+  <div class="two" id="chart-grid"></div>
+  <div class="two" id="extra-grid"></div>
+</section>
+
+<section id="study" class="band">
+  <h2>Parameter study</h2>
+  <p>Vary one parameter over a range with everything else fixed at your current settings, and see how the result responds.</p>
+  <form id="study-form">
+    <label>Vary <select id="study-input"></select></label>
+    <label>From <input type="number" id="study-from"></label>
+    <label>To <input type="number" id="study-to"></label>
+    <label>Runs <input type="number" id="study-count" min="2" max="25" step="1" value="9"></label>
+    <label class="wide">Result to plot <select id="study-metric"></select></label>
+    <button id="study-run" type="submit">Run study</button>
+  </form>
+  <p id="study-note" role="status"></p>
+  <h3 id="study-title"></h3>
+  <p id="study-fixed"></p>
+  <div id="study-plot"></div>
+  <p id="study-key" hidden>A red cross marks a run that stopped early because yaw or lateral shift reached its limit (40 mrad or 40 mm).</p>
+  <div class="scroll"><table id="study-table"></table></div>
+  <div class="tools"><button id="study-save" type="button">Save study</button></div>
+</section>
+
+<section id="stability" class="band">
+  <h2>Stability and equivalent conicity</h2>
+  <p>The equations of the full vehicle are linearised about centred running on smooth straight track. Its modes then show how fast each oscillation dies out, and at which speed hunting starts.</p>
+  <div class="tools"><button id="stab-run">Update for current settings</button><button id="stab-study">Set up a nonlinear speed study</button></div>
+  <p id="stab-note" role="status"></p>
+  <dl id="stab-key"></dl>
+  <div class="two" id="stab-grid"></div>
+  <h3 id="mode-title"></h3>
+  <div class="scroll"><table id="modes"></table></div>
+</section>
+
+<section id="checks" class="band">
+  <h2>What has been checked</h2>
+  <div class="scroll"><table class="text">
+    <thead><tr><th>Part</th><th>Compared with</th><th>Largest difference</th></tr></thead>
+    <tbody>
+      <tr><td>Single wheelset, both paper curves</td><td>This project’s Python model</td><td>0.0002 mm in y, 0.0004 mrad in ψ</td></tr>
+      <tr><td>Single wheelset, other parameters</td><td>This project’s Python model</td><td>0.002 mm, 0.003 mrad</td></tr>
+      <tr><td>Full vehicle, two curving cases</td><td>This project’s Python model</td><td>0.004 mm and 0.008 mrad for the wheelsets, 0.007 mm for the car body. Single force spikes in the flange root differ by up to 17 kN.</td></tr>
+      <tr><td>Full vehicle hunting at 90 m/s</td><td>This project’s Python model, first 1.1 s</td><td>0.06 mm until 0.5 s. After repeated flange impacts the two runs drift apart by up to 1.2 mm, but the amplitude agrees (6.46 against 6.47 mm).</td></tr>
+      <tr><td>Python wheelset model, 150 m and 100 m curves</td><td><a href="https://doi.org/10.1080/00423114.2025.2480819">Liu et al. (2025)</a></td><td>Lateral shift 5.9 mm in both on the 150 m curve; 6.25 against 6.3 mm on the 100 m curve. Critical friction is about 15% lower than in the paper, and the paper’s hunting bursts on the transition do not appear.</td></tr>
+      <tr><td>Vehicle modes at 20 m/s</td><td><a href="https://www.universalmechanism.com/downloads/10/en/10_um_loco_manchester_benchmarks.pdf">Universal Mechanism, Manchester vehicle 1</a></td><td>Bounce 1.07 Hz in both, pitch 1.29 against 1.28 Hz, lower sway 0.56 against 0.58 Hz, bogie bounce 7.2 against 7.5 Hz. Upper sway differs more, 0.91 against 1.10 Hz, and damping ratios by up to about 10 percentage points.</td></tr>
+      <tr><td>Critical speed</td><td>The same manual</td><td class="off">Does not agree: 115 m/s here, about 74 m/s there. The hunting frequency does, 3.9 Hz in both.</td></tr>
+    </tbody>
+  </table></div>
+  <h3>Not checked, or not modelled</h3>
+  <ul>
+    <li>Vehicle masses, inertias, stiffnesses and dampers are placeholders, so treat every vehicle result as an example.</li>
+    <li>There is no anti-roll bar, bump stop, damper series stiffness or track cant.</li>
+    <li>The track is rigid. In hunting, wheels lift and flange impact forces reach hundreds of kN, so do not read those peaks as real forces.</li>
+    <li>Contact is Hertzian with FASTSIM. Conformal contact in the flange root, the subject of the paper, needs a non-Hertzian method that is not built yet.</li>
+    <li>No result has been compared with measurements.</li>
+  </ul>
+</section>
+
+<footer class="band">
+  <h2>What is being simulated</h2>
+  <div class="two">
+    <p>A wheelset or a full vehicle runs at constant speed on S1002 wheels and UIC60 rails at a 1:40 slope. At every step the program finds where the two shapes overlap, gets the pressure from Hertz theory and the friction forces from Kalker’s FASTSIM, then moves each wheelset sideways, vertically, in roll, yaw and spin. The vehicle adds a car body and two bogie frames with linear springs and dampers, 66 state variables in all. It runs entirely in your browser. “End” values are means over the last fifth of a ride, and the largest Y/Q uses a 2 m sliding mean.</p>
+    <p>A run stops if a wheelset turns or shifts too far. In vehicle runs, “end” values for y, ψ and δ are the leading wheelset’s, and largest values are over all four. A car body on a curve sits inside the centreline by its chord offset, which its lateral offset includes. Use it to learn and compare, not to judge the safety of a real train. The setup follows Liu, Rismantab-Sany and Vollebregt, <a href="https://doi.org/10.1080/00423114.2025.2480819">Vehicle System Dynamics (2025)</a>.</p>
+  </div>
+</footer>
+
+<script src="three.min.js"></script>
+<script src="sim.js"></script>
+<script src="analysis.js"></script>
+<script src="quantities.js"></script>
+<script src="scene.js"></script>
+<script src="plots.js"></script>
+<script src="study.js"></script>
+<script src="stability.js"></script>
+<script src="metadata.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
