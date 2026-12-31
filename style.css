@@ -122,6 +122,7 @@ td button{min-height:36px;padding:0 12px;font-size:15px}td .tick i{width:22px;he
 #contact .head+p{max-width:68ch;margin-top:8px}#contact .two+.head{margin-top:36px}#contact select{color:var(--ink)}#contact figure+figure{margin:0}
 .caution a{color:inherit}.caution{font-size:14px;line-height:1.4;background:var(--field);border-radius:6px;padding:10px 12px;margin:4px 0 14px}
 #stab-key{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px 24px;margin:20px 0 0}#stab-key dt{color:var(--soft);line-height:1.25}#stab-key dd{margin:2px 0 0;font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}
+#result{min-height:2lh}
 #stab-note{color:var(--soft);min-height:24px;margin-top:10px}#stab-grid h3{font-size:16px}#mode-title,#checks h3{margin-top:28px}
 #checks{background:var(--field)}table.text td,table.text th{text-align:left;vertical-align:top;white-space:normal;padding:10px 24px 10px 0}table.text td{min-width:190px;max-width:52ch;border-color:color-mix(in srgb,var(--line),var(--ink) 12%)}
 #checks a{color:var(--accent)}#checks .off{font-weight:600}.three{table-layout:fixed;min-width:760px}table.three td{max-width:none}.band>.after{margin-top:20px}

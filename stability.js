@@ -50,12 +50,16 @@ const RailStability = (() => {
       rolling.setLines(line(mm(g.y), mm(g.dr)), { xLabel: 'Lateral shift y (mm)', xRange: [g.y[0] * 1e3, -g.y[0] * 1e3], floor: 0.5, trim: 0, dense: true, zeroY: true });
       conicity.setLines(line(mm(g.amps), g.lambda), { xLabel: 'Amplitude of the lateral motion (mm)', xRange: [0, -g.y[0] * 1e3], floor: 0.05, trim: 0, dense: true, zeroY: true });
       const crit = r.unstableFromStart ? 'below 10 m/s' : critical ? `${critical.V.toFixed(1)} m/s (${(critical.V * 3.6).toFixed(0)} km/h)` : `above ${top(S)} m/s`;
-      $('stab-key').innerHTML = [['Linear critical speed', crit], ['Hunting frequency there', critical ? critical.f.toFixed(2) + ' Hz' : '–'], ['Equivalent conicity at 3 mm', Number.isFinite(g.lambda3) ? g.lambda3.toFixed(3) : '–'], ['Klingel wavelength at 3 mm', Number.isFinite(g.lambda3) ? RailAnalysis.klingel(g.lambda3).toFixed(1) + ' m' : '–']]
-        .map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
-      $('mode-title').textContent = `Modes at ${S.speed} m/s, least damped first`;
-      $('modes').innerHTML = '<thead><tr><th>Moves most (share of kinetic energy)</th><th>Frequency (Hz)</th><th>Damping ratio (%)</th><th>Growth rate (1/s)</th></tr></thead><tbody>'
-        + modes.slice(0, 12).map(m => { const q = m.parts.filter((p, i) => !i || p[1] >= 0.1).slice(0, 3).map(p => `${p[0]} ${Math.round(p[1] * 100)}%`).join(', '); return `<tr><td>${q.charAt(0).toUpperCase() + q.slice(1)}</td><td>${m.f.toFixed(2)}</td><td>${(m.damping * 100).toFixed(1).replace('-', '−')}</td><td>${m.growth.toFixed(2).replace('-', '−')}</td></tr>`; }).join('') + '</tbody>';
+      tables(S.speed, [crit, critical ? critical.f.toFixed(2) + ' Hz' : '–', Number.isFinite(g.lambda3) ? g.lambda3.toFixed(3) : '–', Number.isFinite(g.lambda3) ? RailAnalysis.klingel(g.lambda3).toFixed(1) + ' m' : '–'],
+        modes.slice(0, ROWS).map(m => { const q = m.parts.filter((p, i) => !i || p[1] >= 0.1).slice(0, 3).map(p => `${p[0]} ${Math.round(p[1] * 100)}%`).join(', '); return [q.charAt(0).toUpperCase() + q.slice(1), m.f.toFixed(2), (m.damping * 100).toFixed(1).replace('-', '−'), m.growth.toFixed(2).replace('-', '−')]; }));
     }
+    const ROWS = 12;
+    function tables(speed, key, modes) {
+      $('stab-key').innerHTML = ['Linear critical speed', 'Hunting frequency there', 'Equivalent conicity at 3 mm', 'Klingel wavelength at 3 mm'].map((a, i) => `<div><dt>${a}</dt><dd>${key[i]}</dd></div>`).join('');
+      $('mode-title').textContent = `Modes at ${speed} m/s, least damped first`;
+      $('modes').innerHTML = '<thead><tr><th>Moves most (share of kinetic energy)</th><th>Frequency (Hz)</th><th>Damping ratio (%)</th><th>Growth rate (1/s)</th></tr></thead><tbody>' + modes.map(m => `<tr>${m.map(c => `<td>${c}</td>`).join('')}</tr>`).join('') + '</tbody>';
+    }
+    tables(current().speed, Array(4).fill('–'), Array(ROWS).fill(Array(4).fill('–'))); // full size from the start, so that nothing below moves when the numbers arrive
 
     /** Say so when the settings have moved on from what is shown. */
     function refresh() {

@@ -558,6 +558,7 @@
   // ---------------------------------------------------------------- boot
   let saved = null; try { saved = localStorage.getItem('wheelset-setup'); } catch (e) { /* private mode */ }
   saved = saved && decode(saved); S = decode(location.hash) || (saved && atLeast(saved, RIDE_TIME)) || S; // links keep their exact length
+  const section = document.getElementById(location.hash.slice(1)); // a link to a part of the page, such as #checks
   showSettings(); showPlay();
   (async () => {
     try {
@@ -573,5 +574,6 @@
     stability = RailStability.create({ profiles, current: () => S, proposeStudy: (a, b) => { // 700 m of straight track, started 5 mm off centre, as in the Manchester Benchmarks
       change({ model: 'vehicle', cam: 'vehicle', exaggerate: 1, shape: 'straight', tangent: 0, curve: 700, offset: 5, irregularity: 'none' }); study.propose('speed', a, b, 8, 'yRms');
     } });
+    if (section) section.scrollIntoView({ behavior: 'instant' }); // what lies above it has only just been drawn
   })();
 }
