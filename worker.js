@@ -1,7 +1,7 @@
 /* Runs simulations and analyses off the main thread. Streams the rows back as
  * {ws: [rows of each wheelset], body}, or with `summary` returns only the key
  * figures (parameter study), or with `analysis` calls that function of analysis.js. */
-importScripts('sim.js', 'analysis.js');
+importScripts('strips.js', 'sim.js', 'analysis.js');
 onmessage = e => {
   const { id, profiles, options, summary, analysis, args } = e.data;
   try {

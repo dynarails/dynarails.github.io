@@ -25,16 +25,16 @@ const RailScene = (() => {
     return t;
   }
 
-  /** Surface through stations x section points; section entries are {y, h, ny, nh, c}. */
+  /** Surface through stations x section points; section entries are {y, h, ny, nh, c}. Stations are [X, Y, heading, s, cant]; `level` points do not roll with the cant. */
   function sweep(stations, section, shift, uv) {
     const n = section.length, m = stations.length;
     const pos = new Float32Array(3 * n * m), nor = new Float32Array(3 * n * m), col = new Float32Array(3 * n * m), tex = new Float32Array(2 * n * m), idx = [];
-    stations.forEach(([X, Y, H, s], i) => {
-      const cH = Math.cos(H), sH = Math.sin(H), [dy, dz] = shift ? shift(s) : [0, 0];
+    stations.forEach(([X, Y, H, s, roll], i) => {
+      const cH = Math.cos(H), sH = Math.sin(H), [dy, dz] = shift ? shift(s) : [0, 0], cr = Math.cos(roll), sr = Math.sin(roll);
       section.forEach((p, j) => {
-        const k = 3 * (i * n + j), y = p.y + dy;
-        pos.set([X - sH * y, p.h - dz, Y + cH * y], k);
-        nor.set([-sH * p.ny, p.nh, cH * p.ny], k);
+        const k = 3 * (i * n + j), c = p.level ? 1 : cr, r = p.level ? 0 : sr, y = (p.y + dy) * c + (p.h - dz) * r, ny = p.ny * c + p.nh * r;
+        pos.set([X - sH * y, (p.h - dz) * c - (p.y + dy) * r, Y + cH * y], k);
+        nor.set([-sH * ny, p.nh * c - p.ny * r, cH * ny], k);
         col.set(p.c || [1, 1, 1], k);
         tex.set([s * uv, p.v !== undefined ? p.v : p.y * uv], 2 * (i * n + j));
         if (i < m - 1 && j < n - 1 && !p.cut) {
@@ -58,9 +58,9 @@ const RailScene = (() => {
   function flatSection(pts, color) {
     const out = [];
     for (let i = 0; i < pts.length - 1; i++) {
-      const [y0, h0] = pts[i], [y1, h1] = pts[i + 1], L = Math.hypot(y1 - y0, h1 - h0) || 1;
+      const [y0, h0, l0] = pts[i], [y1, h1, l1] = pts[i + 1], L = Math.hypot(y1 - y0, h1 - h0) || 1;
       const ny = -(h1 - h0) / L, nh = (y1 - y0) / L;
-      out.push({ y: y0, h: h0, ny, nh, c: color }, { y: y1, h: h1, ny, nh, c: color, cut: true });
+      out.push({ y: y0, h: h0, ny, nh, c: color, level: l0 }, { y: y1, h: h1, ny, nh, c: color, level: l1, cut: true });
     }
     return out;
   }
@@ -117,7 +117,7 @@ const RailScene = (() => {
 
     // ------------------------------------------------------- wheelset
     const set = new THREE.Group(); set.rotation.order = 'YXZ'; // yaw, then roll, then spin
-    const carrier = new THREE.Group(); carrier.add(set); scene.add(carrier); // follows the centreline
+    const carrier = new THREE.Group(); carrier.rotation.order = 'YXZ'; carrier.add(set); scene.add(carrier); // follows the centreline and the cant
     const lathe = (pts, side, mat) => { // pts: [axial from the tape circle, radius]
       const v = pts.map(([a, r]) => new THREE.Vector2(r, side * (geo.a0 + a)));
       if (side < 0) v.reverse();
@@ -199,7 +199,7 @@ const RailScene = (() => {
     }
     const pa = new THREE.Vector3(), pb = new THREE.Vector3();
     function placeBody(g, s, y, h, phi, theta, psi) {
-      const [X, Y, H] = line.at(s); g.position.set(X - Math.sin(H) * y, h, Y + Math.cos(H) * y); g.rotation.set(phi, -H - psi, theta); g.updateMatrixWorld();
+      const [X, Y, H] = line.at(s), [r, u, roll] = tilt(s, y, h); g.position.set(X - Math.sin(H) * r, u, Y + Math.cos(H) * r); g.rotation.set(phi + roll, -H - psi, theta); g.updateMatrixWorld();
     }
     function moveVehicle(axles, B, z0) { // B: {car, bogie1, bogie2} with {s, y, z, phi, theta, psi}
       placeBody(car, B.car.s, B.car.y, layout.carHeight - B.car.z, B.car.phi, B.car.theta, B.car.psi); car.visible = shellMode !== 'hidden';
@@ -225,6 +225,18 @@ const RailScene = (() => {
       carrier.add(arrow, patch);
       return { arrow, shaft, tip, patch };
     });
+    // true footprint in the close-ups: one quadrilateral per strip, lying on the curved surface
+    const foot = new THREE.Mesh(new THREE.BufferGeometry(), patchMat), footAt = new Float32Array(400 * 12), quads = [];
+    for (let i = 0; i < 400; i++) quads.push(4 * i, 4 * i + 1, 4 * i + 2, 4 * i + 2, 4 * i + 1, 4 * i + 3);
+    foot.geometry.setAttribute('position', new THREE.BufferAttribute(footAt, 3)); foot.geometry.setIndex(quads);
+    foot.frustumCulled = false; foot.renderOrder = 10; foot.visible = false; carrier.add(foot);
+    function placeFoot(strips, y, zc) {
+      strips.slice(0, 400).forEach((s, i) => {
+        const w = s.wide * RailSim.STRIP / 2, r = y + s.ry, u = -(zc + s.rz), dr = s.nz * w, du = s.ny * w; // across the strip, along the surface
+        footAt.set([s.rx - s.a, u - du, r - dr, s.rx + s.a, u - du, r - dr, s.rx - s.a, u + du, r + dr, s.rx + s.a, u + du, r + dr], 12 * i);
+      });
+      foot.geometry.attributes.position.needsUpdate = true; foot.geometry.setDrawRange(0, 6 * Math.min(strips.length, 400));
+    }
     const units = [{ carrier, set, slots: makeSlots(carrier) }]; // one per wheelset; the others share the first one's shapes
     for (let i = 1; i < 4; i++) { const c = new THREE.Group(), s = set.clone(); c.add(s); c.visible = false; scene.add(c); units.push({ carrier: c, set: s, slots: makeSlots(c) }); }
 
@@ -233,15 +245,17 @@ const RailScene = (() => {
     const ballastTex = speckle('#97918a', 0.2, 11, 3200), grassTex = speckle('#ffffff', 0.10, 5, 1500);
     const ballastMat = new THREE.MeshStandardMaterial({ map: ballastTex, roughness: 1, envMapIntensity: 0.25 });
     const grassMat = new THREE.MeshStandardMaterial({ map: grassTex, roughness: 1, envMapIntensity: 0.25 });
-    let line = null, wire = null;
+    let line = null, wire = null, cant = () => 0;
+    /** A point y to the right and h above the plane of the rails -> [right, up, roll] on canted track. */
+    const tilt = (s, y, h) => { const a = cant(s), c = Math.cos(a), n = Math.sin(a); return [y * c + h * n, h * c - y * n, a]; };
     const clear = g => { g.children.slice().forEach(o => { g.remove(o); o.geometry.dispose(); }); };
 
     /** Rebuild the track. Trees keep clear of the wide cameras, so call setVehicle first. */
     function setTrack(track, irr) {
       const clear2 = (layout ? 40 : 12) ** 2;
       clear(world); clear(scenery);
-      line = RailSim.centreline(track, 60, AHEAD, 0.25);
-      const st = []; for (let i = 0; i < line.s.length; i += 2) st.push([line.X[i], line.Y[i], line.H[i], line.s[i]]);
+      line = RailSim.centreline(track, 60, AHEAD, 0.25); cant = track.cant;
+      const st = []; for (let i = 0; i < line.s.length; i += 2) st.push([line.X[i], line.Y[i], line.H[i], line.s[i], cant(line.s[i])]);
       const shift = q => s => {
         if (!irr || s < 0) return [0, 0];
         const i = Math.min(Math.round(s / irr.ds), irr.tab.length / 4 - 1);
@@ -251,18 +265,18 @@ const RailScene = (() => {
       add(sweep(st, railSection(geo, 1), shift(2), 1), railMat, { cast: true });
       add(sweep(st, railSection(geo, -1), shift(0), 1), railMat, { cast: true });
       const B = -RAIL_H - 0.05;
-      add(sweep(st, flatSection([[-2.9, B - 0.5], [-1.65, B], [1.65, B], [2.9, B - 0.5]]), null, 0.7), ballastMat);
+      add(sweep(st, flatSection([[-2.9, B - 0.5, true], [-1.65, B], [1.65, B], [2.9, B - 0.5, true]]), null, 0.7), ballastMat);
       const mid = line.at(track.length / 2), size = 2400;
       const ground = add(new THREE.PlaneGeometry(size, size).rotateX(-Math.PI / 2), grassMat);
       ground.position.set(mid[0], B - 0.46, mid[1]); grassTex.repeat.set(size / 9, size / 9);
 
-      const dummy = new THREE.Object3D();
-      const instanced = (g, mat, places, to, cast) => {
+      const dummy = new THREE.Object3D(); dummy.rotation.order = 'YXZ';
+      const instanced = (g, mat, places, to, cast) => { // sleepers and clips, in `world`, roll with the cant
         const m = new THREE.InstancedMesh(g, mat, places.length);
         places.forEach(([s, y, h, ry, k], i) => {
-          const [X, Y, H] = line.at(s);
-          dummy.position.set(X - Math.sin(H) * y, h, Y + Math.cos(H) * y);
-          dummy.rotation.set(0, -H + (ry || 0), 0); dummy.scale.setScalar(k || 1); dummy.updateMatrix(); m.setMatrixAt(i, dummy.matrix);
+          const [X, Y, H] = line.at(s), [r, u, roll] = to === world ? tilt(s, y, h) : [y, h, 0];
+          dummy.position.set(X - Math.sin(H) * r, u, Y + Math.cos(H) * r);
+          dummy.rotation.set(roll, -H + (ry || 0), 0); dummy.scale.setScalar(k || 1); dummy.updateMatrix(); m.setMatrixAt(i, dummy.matrix);
         });
         m.castShadow = cast; m.receiveShadow = true; m.frustumCulled = false; to.add(m);
       };
@@ -324,10 +338,12 @@ const RailScene = (() => {
 
     // -------------------------------------------------------------- frame
     const yAxis = new THREE.Vector3(0, 1, 0), zAxis = new THREE.Vector3(0, 0, 1), dir = new THREE.Vector3(), eye = new THREE.Vector3(), look = new THREE.Vector3();
-    /** axles: states {s, y, z, phi, psi, spin, patches: [{N, Fx, Fy, Fz, a, b, ry, rz, delta}]}, `focus` the one to follow; bodies: see moveVehicle. */
+    /** axles: states {s, y, z, phi, psi, spin, patches: [{N, Fx, Fy, Fz, a, b, rx, ry, rz, delta}]}, `focus` the one to follow; bodies: see moveVehicle; opt.strips: strips of the focus from RailSim's detail(). */
     function render(axles, focus, bodies, z0, opt) {
       if (!line) return;
-      units.forEach((u, i) => { u.carrier.visible = i < axles.length; if (i < axles.length) placeWheelset(u, axles[i], z0, opt); });
+      units.forEach((u, i) => { u.carrier.visible = i < axles.length; if (i < axles.length) placeWheelset(u, axles[i], z0, opt, opt.near && opt.strips && i === focus); });
+      foot.visible = !!(opt.near && opt.strips && opt.patches);
+      if (foot.visible) { units[focus].carrier.add(foot); placeFoot(opt.strips, axles[focus].y, z0 + axles[focus].z); }
       vehicle.visible = !!(layout && bodies && !opt.near); if (vehicle.visible) moveVehicle(axles, bodies, z0);
       const whole = cam.name === 'vehicle' && bodies, [X, Y, H] = line.at(whole ? bodies.car.s : axles[focus].s);
       const reach = layout && ['vehicle', 'far', 'side'].includes(cam.name) ? 16 : 5, sc = sun.shadow.camera;
@@ -339,7 +355,7 @@ const RailScene = (() => {
         for (const m of [steel, paint, dark, white]) { m.transparent = glass; m.opacity = glass ? 0.38 : 1; m.depthWrite = !glass; m.needsUpdate = true; }
       }
       const az = -H + Math.PI - cam.az * Math.PI / 180, el = cam.el * Math.PI / 180, wide = Math.max(1, 1.25 / camera.aspect);
-      const [tx, ty, th] = cam.target, cH = Math.cos(H), sH = Math.sin(H);
+      const [tx, y0, h0] = cam.target, [ty, th] = tilt(whole ? bodies.car.s : axles[focus].s, y0, h0), cH = Math.cos(H), sH = Math.sin(H);
       look.set(X + cH * tx - sH * ty, th, Y + sH * tx + cH * ty);
       eye.set(Math.cos(az) * Math.cos(el), Math.sin(el), -Math.sin(az) * Math.cos(el)).multiplyScalar(cam.dist * wide).add(look);
       eye.y = Math.max(eye.y, -0.1);
@@ -350,24 +366,24 @@ const RailScene = (() => {
       lamp.position.set(X - cH * 1.6 + sH * 1.6, 2.4, Y - sH * 1.6 - cH * 1.6);
       renderer.render(scene, camera);
     }
-    function placeWheelset({ carrier, set, slots }, st, z0, opt) {
+    function placeWheelset({ carrier, set, slots }, st, z0, opt, footprint) {
       const [X, Y, H] = line.at(st.s);
-      carrier.position.set(X, 0, Y); carrier.rotation.y = -H;
+      carrier.position.set(X, 0, Y); carrier.rotation.set(cant(st.s), -H, 0);
       const zc = z0 + st.z;
       set.position.set(0, -zc, st.y);
       set.rotation.set(st.phi, -st.psi * opt.exaggerate, st.spin);
       slots.forEach((q, i) => {
         const p = st.patches[i], on = !!p && p.N > 200;
-        q.arrow.visible = on && opt.forces; q.patch.visible = on && opt.patches;
+        q.arrow.visible = on && opt.forces; q.patch.visible = on && opt.patches && !footprint;
         if (!on) return;
         const k = opt.near ? 0.18 : cam.name === 'vehicle' ? 2 : 1, h = -(zc + p.rz), lat = st.y + p.ry;
         dir.set(-p.Fx, p.Fz, -p.Fy); // force on the wheel, down -> up
         const L = Math.max(dir.length() / 80e3 * 0.5 * k, 0.02), t = 0.085 * k;
-        q.arrow.position.set(0, h, lat); q.arrow.quaternion.setFromUnitVectors(yAxis, dir.normalize());
+        q.arrow.position.set(p.rx, h, lat); q.arrow.quaternion.setFromUnitVectors(yAxis, dir.normalize());
         q.shaft.scale.set(k, L, k); q.shaft.position.y = L / 2; q.tip.scale.setScalar(k); q.tip.position.y = L + t / 2;
         const m = opt.near ? 1 : 4; // true size in the close-ups, 4x elsewhere
         dir.set(0, Math.cos(p.delta), Math.sin(p.delta));
-        q.patch.position.set(0, h, lat); q.patch.quaternion.setFromUnitVectors(zAxis, dir); q.patch.scale.set(p.a * m, p.b * m, 1);
+        q.patch.position.set(p.rx, h, lat); q.patch.quaternion.setFromUnitVectors(zAxis, dir); q.patch.scale.set(p.a * m, p.b * m, 1);
       });
     }
     function resize(w, h) { renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }

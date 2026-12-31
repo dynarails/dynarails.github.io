@@ -4,14 +4,14 @@ const RailStability = (() => {
 
   function create({ profiles, current, proposeStudy }) {
     const chart = (label, title) => { const c = RailPlots.chart($('stab-grid'), { label }); c.picks.innerHTML = `<h3>${title}</h3>`; return c; };
-    const damping = chart('Damping ratio of the least-damped mode against speed', 'Least-damped mode, damping ratio (%)');
-    const frequency = chart('Frequency of the least-damped mode against speed', 'Least-damped mode, frequency (Hz)');
+    const damping = chart('Damping ratio of the least-damped lateral mode against speed', 'Least-damped lateral mode, damping ratio (%)');
+    const frequency = chart('Frequency of the least-damped lateral mode against speed', 'Least-damped lateral mode, frequency (Hz)');
     const rolling = chart('Rolling radius difference against lateral shift', 'Rolling radius difference Δr, right minus left (mm)');
     const conicity = chart('Equivalent conicity against amplitude', 'Equivalent conicity λ');
     const units = new Map([[damping, 'm/s'], [frequency, 'm/s'], [rolling, 'mm'], [conicity, 'mm']]);
     let worker = null, basis = null, busy = false, critical = null, token = 0;
     const note = t => { $('stab-note').textContent = t; };
-    const options = S => ({ ...suspension({ ...S, model: 'vehicle' }), mu: S.mu, mass: S.mass, Ixx: S.Ixx, Iyy: S.Iyy, Izz: S.Izz, kalker: S.kalker, damping: S.damping * 1e3, grid: S.grid, gaugeWidening: (S.gauge - 1435) / 1e3 });
+    const options = S => ({ ...suspension({ ...S, model: 'vehicle' }), mu: S.mu, mass: S.mass, Ixx: S.Ixx, Iyy: S.Iyy, Izz: S.Izz, kalker: S.kalker, damping: S.damping * 1e3, grid: S.grid, contact: S.contact, fall: S.fall, fallRate: S.fallRate, gaugeWidening: (S.gauge - 1435) / 1e3 });
     const top = S => Math.max(150, S.speed); // highest speed examined
 
     /** Call a function of analysis.js in the background, or here if there are no background threads. */
@@ -34,7 +34,7 @@ const RailStability = (() => {
       $('stab-run').disabled = true; note('Working out the modes…');
       try {
         const speeds = []; for (let v = 10; v <= top(S) + 0.1; v += 7) speeds.push(v);
-        const r = await ask('stability', [o, speeds]), modes = await ask('modesAt', [o, S.speed, 12]), g = await ask('conicity', [o.gaugeWidening, axleLoadOf({ ...S, model: 'vehicle' }) * 1e3]);
+        const r = await ask('stability', [o, speeds]), modes = await ask('modesAt', [o, S.speed, 12]), g = await ask('conicity', [o.gaugeWidening, axleLoadOf({ ...S, model: 'vehicle' }) * 1e3, S.contact]);
         if (mine === token) { critical = r.critical; show(S, r, modes, g); note(''); }
       } catch (e) { basis = null; note('The analysis stopped with an error: ' + e.message); }
       busy = false; $('stab-run').disabled = false; refresh();
@@ -43,14 +43,14 @@ const RailStability = (() => {
     function show(S, r, modes, g) {
       const x = Float64Array.from(r.points, p => p.V), line = (a, y, dots) => [{ name: '', color: '--run1', x: a, y: Float64Array.from(y), dots }];
       const speedAxis = { xLabel: 'Speed V (m/s)', xRange: [x[0] - 3, x[x.length - 1] + 3], trim: 0, dense: true, zeroY: true };
-      const unstable = r.points.map(p => p.modes[0].damping <= 0);
-      damping.setLines(line(x, r.points.map(p => p.modes[0].damping * 100), unstable), { ...speedAxis, floor: 5, hint: unstable.some(Boolean) ? 'A cross marks an unstable speed (negative damping).' : '' });
-      frequency.setLines(line(x, r.points.map(p => p.modes[0].f), unstable), { ...speedAxis, floor: 2, hint: 'A jump means that another mode has become the least damped.' });
+      const unstable = r.points.map(p => p.damping <= 0);
+      damping.setLines(line(x, r.points.map(p => p.damping * 100), unstable), { ...speedAxis, floor: 5, hint: unstable.some(Boolean) ? 'A cross marks an unstable speed (negative damping).' : '' });
+      frequency.setLines(line(x, r.points.map(p => p.f), unstable), { ...speedAxis, floor: 2, hint: 'A jump means that another mode has become the least damped.' });
       const mm = v => Float64Array.from(v, q => q * 1e3);
-      rolling.setLines(line(mm(g.y), mm(g.dr)), { xLabel: 'Lateral shift y (mm)', xRange: [-7, 7], floor: 0.5, trim: 0, dense: true, zeroY: true });
-      conicity.setLines(line(mm(g.amps), g.lambda), { xLabel: 'Amplitude of the lateral motion (mm)', xRange: [0, 7], floor: 0.05, trim: 0, dense: true, zeroY: true });
+      rolling.setLines(line(mm(g.y), mm(g.dr)), { xLabel: 'Lateral shift y (mm)', xRange: [g.y[0] * 1e3, -g.y[0] * 1e3], floor: 0.5, trim: 0, dense: true, zeroY: true });
+      conicity.setLines(line(mm(g.amps), g.lambda), { xLabel: 'Amplitude of the lateral motion (mm)', xRange: [0, -g.y[0] * 1e3], floor: 0.05, trim: 0, dense: true, zeroY: true });
       const crit = r.unstableFromStart ? 'below 10 m/s' : critical ? `${critical.V.toFixed(1)} m/s (${(critical.V * 3.6).toFixed(0)} km/h)` : `above ${top(S)} m/s`;
-      $('stab-key').innerHTML = [['Linear critical speed', crit], ['Hunting frequency there', critical ? critical.f.toFixed(2) + ' Hz' : '–'], ['Equivalent conicity at 3 mm', g.lambda3.toFixed(3)], ['Klingel wavelength at 3 mm', RailAnalysis.klingel(g.lambda3).toFixed(1) + ' m']]
+      $('stab-key').innerHTML = [['Linear critical speed', crit], ['Hunting frequency there', critical ? critical.f.toFixed(2) + ' Hz' : '–'], ['Equivalent conicity at 3 mm', Number.isFinite(g.lambda3) ? g.lambda3.toFixed(3) : '–'], ['Klingel wavelength at 3 mm', Number.isFinite(g.lambda3) ? RailAnalysis.klingel(g.lambda3).toFixed(1) + ' m' : '–']]
         .map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
       $('mode-title').textContent = `Modes at ${S.speed} m/s, least damped first`;
       $('modes').innerHTML = '<thead><tr><th>Moves most (share of kinetic energy)</th><th>Frequency (Hz)</th><th>Damping ratio (%)</th><th>Growth rate (1/s)</th></tr></thead><tbody>'

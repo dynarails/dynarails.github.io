@@ -3,7 +3,7 @@ const RailPlots = (() => {
   /** True-scale slice through one wheel and rail, seen from behind. */
   function section(canvas, geo, side) {
     const g = canvas.getContext('2d');
-    return (st, z0, dy, dz) => {
+    return (st, z0, dy, dz, strips) => {
       const dpr = Math.min(window.devicePixelRatio || 1, 2), W = canvas.clientWidth, H = canvas.clientHeight;
       if (!W) return;
       if (canvas.width !== Math.round(W * dpr)) { canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); }
@@ -26,14 +26,23 @@ const RailPlots = (() => {
         if (!p || !(p.N > 200) || Math.sign(p.ry) !== side) continue;
         const px = X(st.y + p.ry), py = Y(zc + p.rz), ux = Math.cos(p.delta), uy = Math.sin(p.delta), b = p.b * k;
         g.strokeStyle = g.fillStyle = '#d4102b'; g.lineCap = 'round';
-        g.lineWidth = 7; g.beginPath(); g.moveTo(px - ux * b, py - uy * b); g.lineTo(px + ux * b, py + uy * b); g.stroke();
+        if (!strips) { g.lineWidth = 7; g.beginPath(); g.moveTo(px - ux * b, py - uy * b); g.lineTo(px + ux * b, py + uy * b); g.stroke(); }
         const F = Math.hypot(p.Fy, p.Fz), L = F / 80e3 * H * 0.36, ex = -p.Fy / F, ey = -p.Fz / F;
         g.lineWidth = 3; g.beginPath(); g.moveTo(px, py); g.lineTo(px + ex * L, py + ey * L); g.stroke();
         g.beginPath(); g.moveTo(px + ex * (L + 13), py + ey * (L + 13)); g.lineTo(px + ex * L - ey * 7, py + ey * L + ex * 7); g.lineTo(px + ex * L + ey * 7, py + ey * L - ex * 7); g.fill();
       }
+      if (strips) { // the contact follows the curved surface; thickness shows the pressure
+        g.fillStyle = '#d4102b'; const top = strips.reduce((m, q) => Math.max(m, q.p0), 1);
+        for (const run of RailSim.stripRuns(strips)) {
+          const place = (q, along, out) => [X(st.y + q.ry) + q.nz * along * k - q.ny * out, Y(zc + q.rz) - q.ny * along * k - q.nz * out]; // px outwards from the rail
+          const first = run[0], last = run[run.length - 1], e = q => q.wide * RailSim.STRIP / 2, lift = q => 2 + 6 * q.p0 / top, dir = side; // strips run outwards from the flange
+          g.beginPath(); g.moveTo(...place(first, -dir * e(first), 1)); for (const q of run) g.lineTo(...place(q, 0, lift(q)));
+          g.lineTo(...place(last, dir * e(last), 1)); g.lineTo(...place(last, dir * e(last), -1.5)); for (const q of run.slice().reverse()) g.lineTo(...place(q, 0, -2)); g.lineTo(...place(first, -dir * e(first), -1.5)); g.fill();
+        }
+      }
       // 20 mm scale
-      g.strokeStyle = g.fillStyle = '#14181c'; g.lineWidth = 2; g.beginPath(); g.moveTo(14, H - 14); g.lineTo(14 + 0.02 * k, H - 14); g.stroke();
-      g.font = '500 13px Barlow, sans-serif'; g.textAlign = 'left'; g.fillText('20 mm', 14, H - 21);
+      g.strokeStyle = g.fillStyle = '#14181c'; g.lineWidth = 2; const x0 = side > 0 ? W - 14 - 0.02 * k : 14; g.beginPath(); g.moveTo(x0, H - 14); g.lineTo(x0 + 0.02 * k, H - 14); g.stroke(); // away from the flange
+      g.font = '500 13px Barlow, sans-serif'; g.textAlign = 'left'; g.fillText('20 mm', x0, H - 21);
     };
   }
 
@@ -42,41 +51,45 @@ const RailPlots = (() => {
   const heat = v => { const q = Math.min(Math.max(v, 0), 1) * 4, i = Math.min(Math.floor(q), 3), f = q - i; return HEAT[i].map((c, k) => Math.round(c + (HEAT[i + 1][k] - c) * f)); };
 
   /**
-   * Stress map of one contact patch, rolling to the right. `show` is 'shear', 'hertz' or 'use'.
-   * draw(patch, mu, kalker, show) returns the figures for the caption, or null without contact.
+   * Stress map of one contact patch, rolling to the right. `show` is 'shear', 'pressure' or 'use'.
+   * draw(patch from RailSim's detail(), kalker, show) returns the figures for the caption, or null without contact.
    */
   function patchMap(canvas) {
-    const g = canvas.getContext('2d'), N = 40;
-    return (p, mu, kalker, show) => {
+    const g = canvas.getContext('2d');
+    return (p, kalker, show) => {
       const dpr = Math.min(window.devicePixelRatio || 1, 2), W = canvas.clientWidth, H = canvas.clientHeight; if (!W) return null;
       if (canvas.width !== Math.round(W * dpr)) { canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); }
       g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H); if (!p) return null;
-      const F = RailSim.fastsimField(p.a, p.b, p.nux, p.nuy, p.sp, p.N, mu, N, kalker);
-      const k = Math.min((W - 190) / (2 * p.a), (H - 60) / (2 * p.b), W / 0.03), cx = W / 2 - 40, cy = H / 2 - 6; // mm-true in both directions
-      const p0 = 1.5 * p.N / (Math.PI * p.a * p.b); let tau = 0; for (const c of F.cells) tau = Math.max(tau, Math.hypot(c.px, c.py));
-      const top = show === 'hertz' ? p0 : show === 'use' ? 1 : tau || 1;
-      const value = c => show === 'hertz' ? c.hertz : show === 'use' ? (c.bound ? Math.hypot(c.px, c.py) / c.bound : 0) : Math.hypot(c.px, c.py);
+      const F = RailSim.patchField(p, 40, kalker), k = Math.min((W - 190) / (2 * F.a), (H - 64) / (2 * F.b), W / 0.03), cx = W / 2 - 40, cy = H / 2; // same scale in both directions
+      let tau = 0; for (const c of F.cells) tau = Math.max(tau, Math.hypot(c.px, c.py));
+      const top = show === 'pressure' ? F.p0 : show === 'use' ? 1 : tau || 1;
+      const value = c => show === 'pressure' ? c.p : show === 'use' ? (c.bound ? Math.hypot(c.px, c.py) / c.bound : 0) : Math.hypot(c.px, c.py);
+      const trace = () => { g.beginPath(); for (const o of F.outline) { o.forEach(([x, y], i) => i ? g.lineTo(cx + x * k, cy + y * k) : g.moveTo(cx + x * k, cy + y * k)); g.closePath(); } };
       // y points to the right of the track, so it runs down the picture
-      g.save(); g.beginPath(); g.ellipse(cx, cy, p.a * k, p.b * k, 0, 0, 7); g.clip();
+      g.save(); trace(); g.clip();
       for (const c of F.cells) { g.fillStyle = `rgb(${heat(value(c) / top)})`; const w = c.dx * k, h = c.dy * k; g.fillRect(cx + c.x * k - w / 2 - 0.3, cy + c.y * k - h / 2 - 0.3, w + 0.6, h + 0.6); }
       g.restore();
-      F.cells.forEach((c, n) => { // slip zone dots and traction arrows on coarser grids
-        const i = n % N, j = Math.floor(n / N), x = cx + c.x * k, y = cy + c.y * k, dark = value(c) / top > 0.45;
-        if (c.slip && i % 2 === 0 && j % 2 === 0) { g.fillStyle = dark ? '#ffffffb0' : '#14181cb0'; g.fillRect(x - 0.9, y - 0.9, 1.8, 1.8); }
-        if (i % 6 === 3 && j % 6 === 3 && tau) {
-          const L = 26 * Math.hypot(c.px, c.py) / tau; if (L < 4) return; const a = Math.atan2(c.py, c.px), X = x + L * Math.cos(a), Y = y + L * Math.sin(a);
-          g.strokeStyle = g.fillStyle = dark ? '#fff' : '#14181c'; g.lineWidth = 1.6; g.beginPath(); g.moveTo(x, y); g.lineTo(X, Y); g.stroke();
+      // slip zone dots and traction arrows on coarser grids
+      let row = null, dots = false, arrows = false, lastDot = -1e9, lastArrow = -1e9, i = 0;
+      for (const c of F.cells) {
+        const y = c.y * k, w = c.dx * k; if (row !== c.y) { row = c.y; i = 0; dots = Math.abs(y - lastDot) >= 7; if (dots) lastDot = y; arrows = Math.abs(y - lastArrow) >= 25 && Math.abs(y) < F.b * k - 8; if (arrows) lastArrow = y; }
+        const every = Math.max(1, Math.round(24 / w)), n = i++, X0 = cx + c.x * k, Y0 = cy + y, dark = value(c) / top > 0.45;
+        if (c.slip && dots && n % Math.max(1, Math.round(7 / w)) === 0) { g.fillStyle = dark ? '#ffffffb0' : '#14181cb0'; g.fillRect(X0 - 0.9, Y0 - 0.9, 1.8, 1.8); }
+        if (arrows && n % every === every >> 1 && tau) {
+          const L = 26 * Math.hypot(c.px, c.py) / tau; if (L < 4) continue; const a = Math.atan2(c.py, c.px), X = X0 + L * Math.cos(a), Y = Y0 + L * Math.sin(a);
+          g.strokeStyle = g.fillStyle = dark ? '#fff' : '#14181c'; g.lineWidth = 1.6; g.beginPath(); g.moveTo(X0, Y0); g.lineTo(X, Y); g.stroke();
           g.beginPath(); g.moveTo(X + 3 * Math.cos(a), Y + 3 * Math.sin(a)); g.lineTo(X - 4 * Math.cos(a - 0.6), Y - 4 * Math.sin(a - 0.6)); g.lineTo(X - 4 * Math.cos(a + 0.6), Y - 4 * Math.sin(a + 0.6)); g.fill();
         }
-      });
-      g.strokeStyle = '#14181c'; g.lineWidth = 1.5; g.beginPath(); g.ellipse(cx, cy, p.a * k, p.b * k, 0, 0, 7); g.stroke();
-      // colour scale, length scale and rolling direction
+      }
+      g.strokeStyle = '#14181c'; g.lineWidth = 1.5; trace(); g.stroke();
+      // colour scale, length scale, rolling direction and the side of the flange
       const bx = W - 82, bh = H - 70; for (let i = 0; i < bh; i++) { g.fillStyle = `rgb(${heat(1 - i / bh)})`; g.fillRect(bx, 34 + i, 14, 1.5); }
       g.fillStyle = '#14181c'; g.font = '500 13px Barlow, sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle';
       const mark = v => show === 'use' ? v.toFixed(1) : (v / 1e6).toFixed(0); [0, 0.5, 1].forEach(v => g.fillText(mark(v * top), bx + 20, 34 + bh * (1 - v))); g.fillText(show === 'use' ? '|τ| / μp' : 'MPa', bx, 16);
       g.lineWidth = 2; g.beginPath(); g.moveTo(14, H - 14); g.lineTo(14 + 0.005 * k, H - 14); g.stroke(); g.fillText('5 mm', 14, H - 26);
       g.beginPath(); g.moveTo(14, 18); g.lineTo(44, 18); g.stroke(); g.beginPath(); g.moveTo(52, 18); g.lineTo(42, 13); g.lineTo(42, 23); g.fill(); g.fillText('rolling', 58, 18);
-      return { p0, tau, slip: F.slipShare };
+      g.textAlign = 'center'; g.fillText('flange side', cx, p.side > 0 ? 14 : H - 12);
+      return { p0: F.p0, tau, slip: F.slipShare };
     };
   }
 
@@ -106,7 +119,7 @@ const RailPlots = (() => {
 
   /**
    * Line chart. setLines([{name, color, x, y, dots}], axes) draws; axes: {xLabel, yLabel,
-   * xRange, floor, zeroY, trim, square}. onPick(x, pointIndex) on click or drag, onHover for the text above the plot.
+   * xRange, floor, zeroY, trim, square, limits: [{v, name, far}]}: `far` limits show only where the data reaches. onPick(x, pointIndex) on click or drag, onHover for the text above the plot.
    */
   function chart(host, { onPick, label }) {
     const el = document.createElement('div'); el.className = 'chart';
@@ -118,12 +131,14 @@ const RailPlots = (() => {
     function draw() {
       W = svg.clientWidth; const H = svg.clientHeight; if (!W || !axes) return;
       [x0, x1] = axes.xRange || robustRange(lines.map(l => l.x), axes.xFloor || 1, false, axes.trim ?? 0);
-      const [y0, y1] = robustRange(lines.map(l => l.y), axes.floor, axes.zeroY, axes.trim ?? 0.002);
+      const limits = axes.limits || [], near = limits.filter(q => !q.far); let [y0, y1] = robustRange(lines.map(l => l.y), axes.floor, axes.zeroY, axes.trim ?? 0.002);
+      if (near.length) y1 = Math.max(y1, Math.min(...near.map(q => q.v)) * 1.12);
       X = v => M.l + (W - M.l - M.r) * (v - x0) / (x1 - x0); Y = v => M.t + (H - M.t - M.b) * (y1 - v) / (y1 - y0);
       const yt = ticks(y0, y1, 4), xt = ticks(x0, x1, Math.max(3, Math.floor(W / 95)));
       let s = yt.out.map(v => `<line class="grid" x1="${M.l}" x2="${W - M.r}" y1="${Y(v)}" y2="${Y(v)}"/><text x="${M.l - 8}" y="${Y(v) + 4}" text-anchor="end">${v.toFixed(yt.digits).replace('-', '−')}</text>`).join('');
       s += xt.out.map(v => `<text x="${X(v)}" y="${H - M.b + 18}" text-anchor="middle">${v.toFixed(xt.digits).replace('-', '−')}</text>`).join('');
       s += `<text x="${(M.l + W - M.r) / 2}" y="${H - 5}" text-anchor="middle">${esc(axes.xLabel)}</text>`;
+      for (const q of limits) if (q.v > y0 && q.v < y1) s += `<line class="limit" x1="${M.l}" x2="${W - M.r}" y1="${Y(q.v)}" y2="${Y(q.v)}"/><text class="limit" x="${M.l + 6}" y="${Y(q.v) + (Y(q.v) < M.t + 16 ? 15 : -5)}">${esc(q.name)}</text>`;
       const clampY = v => Math.min(Math.max(Y(v), 2), H - M.b), clampX = v => Math.min(Math.max(X(v), M.l), W - M.r);
       for (const l of lines) {
         const n = l.x.length, step = axes.dense ? 1 : Math.max(1, Math.floor(n / (2 * W))); let d = '', pen = false;

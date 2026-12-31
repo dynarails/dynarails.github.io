@@ -1,7 +1,7 @@
 /* Section menu: scroll to a section and mark the one on screen.
  * The address after # holds the shared setup, so the menu must not change it. */
 (() => {
-  const links = [...document.querySelectorAll('#top nav a')];
+  const links = [...document.querySelectorAll('#top nav a[href^="#"]')];
   const parts = links.map(a => document.querySelector(a.getAttribute('href')));
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const go = target => target.scrollIntoView({ behavior: calm.matches ? 'auto' : 'smooth' });
@@ -10,10 +10,11 @@
     e.preventDefault();
     if (i) go(parts[i]); else scrollTo({ top: 0, behavior: calm.matches ? 'auto' : 'smooth' });
   }));
-  document.querySelector('.skip').addEventListener('click', e => {
+  const skip = document.querySelector('.skip');
+  skip.addEventListener('click', e => {
     e.preventDefault();
-    const panel = document.getElementById('panel');
-    panel.tabIndex = -1; panel.focus(); go(panel);
+    const target = document.querySelector(skip.getAttribute('href'));
+    target.tabIndex = -1; target.focus(); go(target);
   });
 
   let queued = false;

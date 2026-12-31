@@ -10,8 +10,9 @@
   const SKY = { day: 'Day', dusk: 'Dusk', night: 'Night' };
   const PAINTS = [['Blue', '#2f66b3'], ['Red', '#b3122a'], ['Green', '#2c7a4b'], ['Yellow', '#e3b021'], ['Black', '#23272b'], ['Bare steel', '#a3abb2']];
   const RATES = [[0.1, 'Slow, 0.1×'], [0.25, 'Slow, 0.25×'], [0.5, 'Half speed'], [1, 'Real time'], [2, 'Double speed']];
-  const { RIDE, MODEL, VEHICLE, LOOK, applies, axleLoadOf, FIELDS, byKey, digits, round, plain, physics, QUANTITIES, quantity, METRICS } = RailData;
-  const DEFAULTS = { model: 'wheelset', shell: 'glass', shape: 'left', irregularity: 'none', cam: 'chase', sky: 'day', paint: 0, rate: 1, forces: true, patches: true, scenery: true,
+  const CONTACTS = { strips: 'Elastic strips, any shape', ellipse: 'Hertz, one ellipse per patch' };
+  const { RIDE, MODEL, VEHICLE, LOOK, applies, axleLoadOf, nadal, trackShift, cantDeficiency, FIELDS, byKey, digits, round, plain, physics, QUANTITIES, quantity, METRICS } = RailData;
+  const DEFAULTS = { model: 'wheelset', contact: 'strips', shell: 'glass', shape: 'left', irregularity: 'none', cam: 'chase', sky: 'day', paint: 0, rate: 1, forces: true, patches: true, scenery: true,
     ...Object.fromEntries(FIELDS.map(f => [f.key, f.def])) };
   const PRESETS = [
     ['Tight curve', { }],
@@ -20,10 +21,10 @@
     ['S-curve', { shape: 's', radius: 200, speed: 15, mu: 0.3, transition: 50, curve: 30, cam: 'far', paint: 3 }],
     ['Greasy rails', { radius: 200, mu: 0.15, transition: 60, curve: 50, exaggerate: 5, sky: 'dusk', paint: 2 }],
     ['Rough track', { shape: 'left', radius: 300, speed: 20, mu: 0.3, transition: 60, curve: 130, irregularity: 'high', cam: 'side', paint: 5 }],
-    ['Vehicle in a curve', { model: 'vehicle', radius: 500, speed: 15, mu: 0.4, tangent: 25, transition: 50, curve: 75, cam: 'vehicle', exaggerate: 1 }],
-    ['Vehicle hunting', { model: 'vehicle', shape: 'straight', speed: 90, mu: 0.4, offset: 3, tangent: 0, curve: 900, csx: 0, cam: 'vehicle', exaggerate: 1, paint: 1 }],
+    ['Vehicle in a canted curve', { model: 'vehicle', radius: 300, speed: 20, mu: 0.4, tangent: 25, transition: 60, curve: 120, cant: 100, cam: 'vehicle', exaggerate: 1 }],
+    ['Vehicle hunting', { model: 'vehicle', shape: 'straight', speed: 90, mu: 0.4, offset: 5, tangent: 0, curve: 900, cam: 'vehicle', exaggerate: 1, paint: 1 }],
   ];
-  const RIDE_KEYS = ['model', 'shape', 'irregularity', ...[...RIDE, ...MODEL, ...VEHICLE].map(f => f.key)];
+  const RIDE_KEYS = ['model', 'contact', 'shape', 'irregularity', ...[...RIDE, ...MODEL, ...VEHICLE].map(f => f.key)];
   const maxTime = o => o.model === 'vehicle' ? 40 : 120; // s of simulated riding
   const RIDE_TIME = 10; // s, the shortest ride the page makes unless a shorter one is asked for
   const DURATION = { key: 'duration', scale: 10, label: 'Ride duration', unit: 's', lo: 5, hi: 40, min: 1, max: 120, remark: () => 'sets the length above' };
@@ -33,11 +34,11 @@
   function encode(o) {
     const part = [o.shape];
     for (const f of FIELDS) { // model parameters only when they differ from the defaults, to keep codes short
-      const v = Math.round(o[f.key] * f.scale); if (RIDE.includes(f) || LOOK.includes(f) || o[f.key] !== f.def) part.push(f.code + (v < 0 ? 'm' : '') + Math.abs(v));
+      const v = Math.round(o[f.key] * f.scale); if ((RIDE.includes(f) && f.key !== 'cant') || LOOK.includes(f) || o[f.key] !== f.def) part.push(f.code + (v < 0 ? 'm' : '') + Math.abs(v));
     }
     part.push('i' + IRR.indexOf(o.irregularity), 'k' + Object.keys(CAMS).indexOf(o.cam), 'd' + Object.keys(SKY).indexOf(o.sky), 'w' + o.paint,
       'x' + RATES.findIndex(r => r[0] === o.rate), 'h' + (+o.forces + 2 * o.patches + 4 * o.scenery));
-    if (o.model === 'vehicle') part.push('vv1'); if (o.shell !== 'glass') part.push('vc' + Object.keys(SHELLS).indexOf(o.shell));
+    if (o.contact === 'ellipse') part.push('ce1'); if (o.model === 'vehicle') part.push('vv1'); if (o.shell !== 'glass') part.push('vc' + Object.keys(SHELLS).indexOf(o.shell));
     return part.join('-');
   }
   function decode(text) {
@@ -49,6 +50,7 @@
       const v = +m[3], f = FIELDS.find(q => q.code === m[1]);
       if (f) o[f.key] = round(f, (m[2] ? -v : v) / f.scale);
       else if (m[1] === 'vv') o.model = v ? 'vehicle' : 'wheelset';
+      else if (m[1] === 'ce') o.contact = v ? 'ellipse' : 'strips';
       else if (m[1] === 'vc') o.shell = pick(Object.keys(SHELLS), v, 'glass');
       else if (m[1] === 'i') o.irregularity = pick(IRR, v, 'none');
       else if (m[1] === 'k') o.cam = pick(Object.keys(CAMS), v, 'chase');
@@ -76,6 +78,7 @@
       + `<input type="range" id="${f.key}-slide" aria-label="${plain(f)}" min="${f.lo}" max="${f.hi}" step="${step}"><small id="${f.key}-note"></small></div>`;
   };
   $('ride-fields').innerHTML = RIDE.map(f => fieldHtml(f) + (f.key === 'curve' ? fieldHtml(DURATION) : '')).join(''); $('model-fields').innerHTML = MODEL.map(fieldHtml).join(''); $('vehicle-fields').innerHTML = VEHICLE.map(fieldHtml).join(''); $('look-fields').innerHTML = LOOK.map(fieldHtml).join('');
+  $('contact-model').innerHTML = Object.entries(CONTACTS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
   $('cams').innerHTML = Object.entries(CAMS).map(([k, t]) => `<button data-cam="${k}">${t}</button>`).join('');
   $('playback-rate').innerHTML = RATES.map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
 
@@ -89,25 +92,27 @@
     }
     const veh = S.model === 'vehicle';
     $('model-' + S.model).checked = $('shell-' + S.shell).checked = $('shape-' + S.shape).checked = $('sky-' + S.sky).checked = $('paint-' + S.paint).checked = true;
-    $('irregularity').value = S.irregularity; $('playback-rate').value = S.rate;
+    $('irregularity').value = S.irregularity; $('contact-model').value = S.contact; $('playback-rate').value = S.rate;
     for (const k of ['forces', 'patches', 'scenery']) $('show-' + k).checked = S[k];
     $('suspension').hidden = $('shell').hidden = !veh; $('f-axleLoad').hidden = $('f-yaw').hidden = veh;
     $('cams').querySelector('[data-cam=vehicle]').hidden = !veh;
     $('f-radius').hidden = $('f-transition').hidden = S.shape === 'straight';
-    $('f-tangent').hidden = S.shape === 'straight';
+    $('f-tangent').hidden = S.shape === 'straight'; $('f-cant').hidden = S.shape === 'straight' || !veh; $('f-fallRate').hidden = S.fall === 1;
     $('f-curve').firstChild.textContent = S.shape === 'straight' ? 'Track length' : 'Full curve length';
-    const altered = VEHICLE.filter(f => S[f.key] !== f.def).length; $('vehicle-count').textContent = altered ? `${altered} changed` : 'placeholder values';
-    const changed = MODEL.filter(f => S[f.key] !== f.def).length; $('model-count').textContent = changed ? `${changed} changed` : 'paper values'; $('f-seed').hidden = S.irregularity === 'none';
+    const altered = VEHICLE.filter(f => S[f.key] !== f.def).length; $('vehicle-count').textContent = altered ? `${altered} changed` : 'benchmark vehicle';
+    const changed = MODEL.filter(f => S[f.key] !== f.def).length + (S.contact !== DEFAULTS.contact); $('model-count').textContent = changed ? `${changed} changed` : 'default values'; $('f-seed').hidden = S.irregularity === 'none';
     for (const b of $('cams').children) b.setAttribute('aria-pressed', b.dataset.cam === S.cam);
     [...$('presets').children].forEach((b, i) => b.setAttribute('aria-pressed', sameRide(S, { ...DEFAULTS, ...PRESETS[i][1] })));
     const track = trackOf(S), acc = S.shape === 'straight' ? 0 : S.speed ** 2 / S.radius;
-    $('derived').innerHTML = [['Lateral acceleration V²/R', acc.toFixed(2) + ' m/s²'], ['Static wheel load', (axleLoadOf(S) / 2).toFixed(1) + ' kN'], ['Wheel spin V/r₀', (S.speed / 0.46).toFixed(1) + ' rad/s'],
-      ['Track and duration', `${track.length.toFixed(0)} m, ${(track.length / S.speed).toFixed(1)} s`]].map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('');
+    const lack = cantDeficiency(S);
+    $('derived').innerHTML = [['Lateral acceleration V²/R', acc.toFixed(2) + ' m/s²'], ...(veh && acc ? [[lack < 0 ? 'Cant excess' : 'Cant deficiency', Math.abs(lack).toFixed(0) + ' mm']] : []), ['Static wheel load', (axleLoadOf(S) / 2).toFixed(1) + ' kN'], ['Wheel spin V/r₀', (S.speed / 0.46).toFixed(1) + ' rad/s'],
+      ['Nadal limit of Y/Q', nadal(S.mu).toFixed(2)], ...(veh ? [['Prud’homme limit of ΣY', trackShift(S).toFixed(0) + ' kN']] : []), ['Track and duration', `${track.length.toFixed(0)} m, ${(track.length / S.speed).toFixed(1)} s`]].map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('');
     $('run-note').textContent = ran && !sameRide(S, ran) ? 'Settings changed. Press to simulate them.' : '';
     if (document.activeElement !== $('code')) $('code').value = encode(S);
     if (stability) stability.refresh();
   }
-  const trackOf = o => RailSim.makeTrack(o), durationOf = o => trackOf(o).length / o.speed;
+  const trackOf = o => RailSim.makeTrack({ ...o, cant: 0 }), // only its length is used
+    durationOf = o => trackOf(o).length / o.speed;
   /** The full curve (or straight) length that makes the ride last T seconds. */
   function lengthFor(o, T) {
     const parts = o.shape === 's' ? 2 : 1; // an S-curve has two full curves
@@ -159,7 +164,7 @@
     geo.y0 = gauge0 + o.gaugeWidening / 2;
     showTrack(track, o.irregularityTable);
     const size = Math.floor(T * o.fs) + 2, veh = !!o.vehicle;
-    D = { ws: Array.from({ length: veh ? 4 : 1 }, () => new Float64Array(size * NC)), body: veh ? new Float64Array(size * NB) : null, n: 0, began: performance.now(), fs: o.fs, z0: 0, T, length: track.length, done: false, S: { ...S }, no: ++runNo, color: null, summary: null, info: null };
+    D = { ws: Array.from({ length: veh ? 4 : 1 }, () => new Float64Array(size * NC)), body: veh ? new Float64Array(size * NB) : null, n: 0, began: performance.now(), fs: o.fs, z0: 0, T, length: track.length, done: false, S: { ...S }, track, table: o.irregularityTable || null, sets: null, no: ++runNo, color: null, summary: null, info: null };
     addRun(D);
     time = 0; playing = !stillness; lastChart = 0; showPlay();
     status('Working out the ride…');
@@ -193,7 +198,7 @@
     D.done = true; ready = null; offerVideo(); if (worker) worker.terminate(); worker = null;
     D.info = info; D.summary = D.body ? RailSim.summariseVehicle(D.ws, D.body, D.n, info, D.S.speed) : RailSim.summarise(D.ws[0], D.n, info, D.S.speed);
     const { yMax: y, psiMax: psi } = D.summary;
-    const nums = `up to ${(y * 1e3).toFixed(2)} mm lateral shift and ${(psi * 1e3).toFixed(2)} mrad yaw`;
+    const nums = `up to ${(y * 1e3).toFixed(2)} mm lateral shift, ${(psi * 1e3).toFixed(2)} mrad yaw and Y/Q ${D.summary.yqMax.toFixed(2)}`;
     if (info.derailed !== null && D.body) {
       status(`A wheelset shifted by more than 30 mm and the run stopped at ${info.derailed.toFixed(1)} m.`, true); $('result').textContent = `A wheelset left the track after ${info.derailed.toFixed(1)} m`;
     } else if (info.derailed !== null) {
@@ -240,6 +245,15 @@
     st.i = i;
   }
 
+  let seen = { key: '', list: [] };
+  /** Contact patches of the wheelset shown at the current sample, with their strips and, for `steps` > 0, the stresses. */
+  function contactNow(steps) {
+    const key = [D.no, axle, st.i, steps].join(); if (seen.key === key) return seen.list;
+    D.sets ||= RailSim.wheelsets(profiles, { ...physics(D.S), irregularityTable: D.table });
+    seen = { key, list: D.sets[Math.min(axle, D.sets.length - 1)].detail(rowsOf(D), st.i * NC, D.z0, steps) }; return seen.list;
+  }
+  const stripsOf = (list, side) => D.S.contact === 'strips' ? list.filter(p => !side || p.side === side).flatMap(p => p.strips) : null;
+
   function applyLook() {
     if (!scene) return;
     if (applyLook.sky !== S.sky) scene.setSky(applyLook.sky = S.sky);
@@ -254,14 +268,15 @@
 
   function drawFrame() {
     stateAt(time);
-    scene.render(axles, axles.indexOf(st), D.body ? bodies : null, D.z0, { exaggerate: S.exaggerate, forces: S.forces, patches: S.patches, scenery: S.scenery, near });
+    scene.render(axles, axles.indexOf(st), D.body ? bodies : null, D.z0, { exaggerate: S.exaggerate, forces: S.forces, patches: S.patches, scenery: S.scenery, near, strips: near ? stripsOf(contactNow(0)) : null });
   }
   function drawSide() {
     $('readout').innerHTML = lines().map(([a, b]) => `<span>${a}</span><b>${b}</b>`).join('');
-    sections[0](st, D.z0, st.dyL, st.dzL); sections[1](st, D.z0, st.dyR, st.dzR);
-    for (const [id, name, side] of [['cap-L', 'Left wheel', -1], ['cap-R', 'Right wheel', 1]]) {
-      const p = load(side).best;
-      $(id).textContent = p ? `${name}: N = ${(p.N / 1e3).toFixed(1)} kN, patch ${(2e3 * p.a).toFixed(1)} × ${(2e3 * p.b).toFixed(1)} mm, angle ${signed(p.delta * 180 / Math.PI, 1)}°, peak pressure ${(1.5e-6 * p.N / (Math.PI * p.a * p.b)).toFixed(0)} MPa` : `${name}: lifted off the rail`;
+    const now = contactNow(0);
+    for (const [i, id, name, side, dy, dz] of [[0, 'cap-L', 'Left wheel', -1, st.dyL, st.dzL], [1, 'cap-R', 'Right wheel', 1, st.dyR, st.dzR]]) {
+      const p = load(side).best, strips = stripsOf(now, side); sections[i](st, D.z0, dy, dz, strips);
+      const main = now.find(q => q.side === side), turn = strips && main && main.strips.map(q => Math.abs(Math.atan2(q.ny, q.nz)) * 180 / Math.PI), lo = turn && Math.min(...turn), hi = turn && Math.max(...turn);
+      $(id).textContent = p ? `${name}: N = ${(p.N / 1e3).toFixed(1)} kN, patch ${(2e3 * p.a).toFixed(1)} × ${(2e3 * p.b).toFixed(1)} mm, angle ${turn && hi - lo > 4 ? `${lo.toFixed(0)}° to ${hi.toFixed(0)}°` : Math.abs(p.delta * 180 / Math.PI).toFixed(1) + '°'}, peak pressure ${(p.p0 / 1e6).toFixed(0)} MPa` : `${name}: lifted off the rail`;
     }
     drawPatches(); chartCursors();
     if (document.activeElement !== $('seek') || playing) $('seek').value = 1000 * time / span();
@@ -272,13 +287,16 @@
   function drawPatches() { // costs a few ms, so only when the moment, the size or the choice has changed
     const show = $('patch-show').value, r = $('patch-L').getBoundingClientRect(), key = [D.no, axle, show, time.toFixed(playing ? 1 : 3), D.n > 1, r.width, r.height].join();
     if (key === lastPatches || r.bottom < 0 || r.top > innerHeight + 200) return; lastPatches = key;
+    const list = contactNow(40);
     for (const [i, side] of [['L', -1], ['R', 1]]) {
-      const p = load(side).best, q = maps[i](p, D.S.mu, D.S.kalker, show), second = st.patches.filter(v => v && v !== p && Math.sign(v.ry) === side)[0];
+      const [p, second] = list.filter(v => v.side === side), q = maps[i](p, D.S.kalker, show);
       $('pcap-' + i).textContent = !q ? 'No contact' : `${side < 0 ? 'Left' : 'Right'} wheel: p₀ = ${(q.p0 / 1e6).toFixed(0)} MPa, |τ| up to ${(q.tau / 1e6).toFixed(0)} MPa, ${(100 * q.slip).toFixed(0)}% of the patch slipping, creepage νx ${signed(p.nux * 100, 2)}%, νy ${signed(p.nuy * 100, 2)}%, spin ${signed(p.sp, 2)} 1/m`
-        + (second ? `. A second patch carries ${(second.N / 1e3).toFixed(1)} kN.` : '');
+        + (D.S.fall < 1 ? `, friction ${p.mu.toFixed(2)}` : '') + (second ? `. A second patch carries ${(second.N / 1e3).toFixed(1)} kN.` : '');
     }
   }
 
+  let inSight = true; // frames that nobody sees would pile up on a slow graphics card, and freeze the page
+  new IntersectionObserver(e => { inSight = e[e.length - 1].isIntersecting; }).observe($('view'));
   function tick(now) {
     requestAnimationFrame(tick);
     const dt = Math.min((now - lastFrame) / 1000, 0.1); lastFrame = now;
@@ -295,7 +313,7 @@
     }
     const box = $('view'), w = box.clientWidth, h = box.clientHeight;
     if (!rec && (tick.w !== w || tick.h !== h) && w) { scene.resize(tick.w = w, tick.h = h); }
-    drawFrame();
+    if (rec || inSight) drawFrame(); else stateAt(time);
     if (rec) { compose(rec.ctx, rec.canvas); const left = `Recording, ${Math.max(0, Math.ceil((endTime() - time) / rec.rate))} s left. Keep this tab open.`; if (left !== rec.said) $('download-note').textContent = rec.said = left; }
     drawSide();
     if (!D.done && now - lastChart > 500) { lastChart = now; drawCharts(); }
@@ -315,12 +333,12 @@
     if (runs.length > MAX_RUNS) dropRun(runs.find(q => q !== run && !q.color) || runs[0]);
     showRuns();
   }
-  const setting = (o, k) => k === 'model' ? MODELS[o.model].toLowerCase() : k === 'shape' ? SHAPES[o.shape] : k === 'irregularity' ? { none: 'smooth', low: 'light roughness', high: 'rough' }[o[k]] : o[k].toFixed(digits(byKey[k])).replace('-', '−') + (byKey[k].unit ? ' ' + byKey[k].unit : '');
+  const setting = (o, k) => k === 'model' ? MODELS[o.model].toLowerCase() : k === 'contact' ? { strips: 'strips', ellipse: 'Hertz ellipse' }[o.contact] : k === 'shape' ? SHAPES[o.shape] : k === 'irregularity' ? { none: 'smooth', low: 'light roughness', high: 'rough' }[o[k]] : o[k].toFixed(digits(byKey[k])).replace('-', '−') + (byKey[k].unit ? ' ' + byKey[k].unit : '');
   function varying() { // radius, speed and friction, plus whatever differs between the listed runs
     const keys = ['radius', 'speed', 'mu'], all = RIDE_KEYS.filter(k => keys.includes(k) || runs.some(q => q.S[k] !== runs[0].S[k])).filter(k => runs.some(q => applies(k, q.S)));
     return all.filter(k => k !== 'radius' || runs.some(q => q.S.shape !== 'straight')).filter(k => k !== 'seed' || runs.some(q => q.S.irregularity !== 'none'));
   }
-  const heading = k => k === 'model' ? 'Model' : k === 'shape' ? 'Track' : k === 'irregularity' ? 'Surface' : plain(byKey[k]);
+  const heading = k => k === 'model' ? 'Model' : k === 'contact' ? 'Contact' : k === 'shape' ? 'Track' : k === 'irregularity' ? 'Surface' : plain(byKey[k]);
   const metric = (m, s) => s && Number.isFinite(s[m.id]) ? signed(s[m.id] * m.k, m.d) : '';
   const outcome = q => !q.done ? 'running' : q.summary.stopped !== null ? `stopped at ${q.summary.stopped.toFixed(0)} m` : 'completed';
   function showRuns() {
@@ -336,8 +354,7 @@
     if (worker) { worker.terminate(); worker = null; dropRun(D); }
     if (rec) stopRecording(true);
     runId++; D = q; give(q); S = { ...S, ...Object.fromEntries(RIDE_KEYS.map(k => [k, q.S[k]])) }; ran = { ...S };
-    const o = physics(S), track = RailSim.makeTrack(o); geo.y0 = gauge0 + o.gaugeWidening / 2;
-    showTrack(track, S.irregularity === 'none' ? null : RailSim.irregularityTable(S.irregularity, S.seed, track.length, 0.05));
+    geo.y0 = gauge0 + physics(S).gaugeWidening / 2; showTrack(D.track, D.table);
     time = 0; playing = !stillness; showPlay(); showSettings(); remember(); finish(q.info);
   }
 
@@ -368,7 +385,7 @@
     const xs = list.map(q => Float64Array.from({ length: q.n }, (_, i) => i / q.fs * (dist ? q.S.speed : 1)));
     for (const c of timeCharts) {
       const q = quantity[c.pick.value];
-      c.setLines(list.map((r, i) => line(r, xs[i], column(r, q.id))), { xLabel: dist ? 'Distance s (m)' : 'Time t (s)', xRange: [0, end], floor: q.floor, zeroY: !/^(Q|N|uw|p0)/.test(q.id) });
+      c.setLines(list.map((r, i) => line(r, xs[i], column(r, q.id))), { xLabel: dist ? 'Distance s (m)' : 'Time t (s)', xRange: [0, end], floor: q.floor, zeroY: !/^(Q|N|uw|p0|mu)/.test(q.id), limits: q.limits ? q.limits(D.S) : [] });
     }
     const a = quantity[$('phase-x').value], b = quantity[$('phase-y').value], name = q => RailPlots.withUnit(q.label, q.unit).replace('_', '');
     phase.setLines(list.map(r => line(r, column(r, a.id), column(r, b.id))), { xLabel: name(a), xFloor: a.floor, floor: b.floor, trim: 0.002 });
@@ -399,16 +416,16 @@
   function provenance(video) {
     const o = { ...S, ...Object.fromEntries(RIDE_KEYS.map(k => [k, D.S[k]])) }, veh = o.model === 'vehicle', straight = o.shape === 'straight', date = new Date();
     const two = v => String(v).padStart(2, '0'), stamp = [date.getFullYear(), two(date.getMonth() + 1), two(date.getDate())], clock = [two(date.getHours()), two(date.getMinutes()), two(date.getSeconds())];
-    const used = FIELDS.filter(f => applies(f.key, o) && !(straight && ['radius', 'transition'].includes(f.key)) && !(f.key === 'seed' && o.irregularity === 'none'));
-    const fields = used.map(f => ({ key: f.key, value: o[f.key].toFixed(digits(f)), unit: f.unit, always: RIDE.includes(f) || f.key === 'tangent' || f.key === 'exaggerate', changed: o[f.key] !== f.def }));
-    const surface = { none: 'smooth', low: 'light-roughness', high: 'rough' }[o.irregularity];
-    const name = RailMetadata.fileName([o.model, straight ? 'straight' : o.shape === 's' ? 's-curve' : o.shape, surface], fields, [`${CAMS[o.cam].toLowerCase().replace(' ', '-')}-view`, ...(video && filmRate() < 0.995 ? [`speed=${filmRate().toFixed(2)}x`] : []), stamp.join('') + '-' + clock.join('')]);
+    const used = FIELDS.filter(f => applies(f.key, o) && !(straight && ['radius', 'transition', 'cant'].includes(f.key)) && !(f.key === 'fallRate' && o.fall === 1) && !(f.key === 'seed' && o.irregularity === 'none'));
+    const fields = used.map(f => ({ key: f.key, value: o[f.key].toFixed(digits(f)), unit: f.unit, always: (RIDE.includes(f) && !(f.key === 'cant' && !o.cant)) || f.key === 'tangent' || f.key === 'exaggerate', changed: o[f.key] !== f.def }));
+    const surface = { none: 'smooth', low: 'light-roughness', high: 'rough' }[o.irregularity], hertz = o.contact === 'ellipse' ? ['hertz'] : [];
+    const name = RailMetadata.fileName([o.model, straight ? 'straight' : o.shape === 's' ? 's-curve' : o.shape, surface, ...hertz], fields, [`${CAMS[o.cam].toLowerCase().replace(' ', '-')}-view`, ...(video && filmRate() < 0.995 ? [`speed=${filmRate().toFixed(2)}x`] : []), stamp.join('') + '-' + clock.join('')]);
     const label = f => f.key === 'curve' && straight ? 'Track length' : f.key === 'tangent' && straight ? 'Extra straight length' : plain(f);
     const results = METRICS.filter(m => Number.isFinite(D.summary[m.id])).map(m => `${m.label}: ${metric(m, D.summary)}${m.unit ? ' ' + m.unit : ''}`);
     const text = ['Made with Rail wheelset animator', `Created: ${stamp.join('-')} ${clock.join(':')}`, RailMetadata.CODE + encode(o), '',
       `Model: ${MODELS[o.model]}`, `Track: ${SHAPES[o.shape]}`, `Surface: ${{ none: 'smooth', low: 'ERRI B176 low', high: 'ERRI B176 high' }[o.irregularity]}`,
-      'Profiles: S1002 wheel, UIC60 rail 1:40', 'Contact: Hertz with FASTSIM', ...used.map(f => `${label(f)}: ${o[f.key].toFixed(digits(f))}${f.unit ? ' ' + f.unit : ''}`),
-      ...(veh ? [`Axle load (derived): ${axleLoadOf(o).toFixed(1)} kN`, 'Vehicle defaults are unverified placeholder data'] : []), '',
+      'Profiles: S1002 wheel, UIC60 rail 1:40', `Contact: ${{ strips: 'elastic strips (non-Hertzian) with FASTSIM', ellipse: 'Hertz ellipse with FASTSIM' }[o.contact]}`, ...used.map(f => `${label(f)}: ${o[f.key].toFixed(digits(f))}${f.unit ? ' ' + f.unit : ''}`),
+      ...(veh ? [`Axle load (derived): ${axleLoadOf(o).toFixed(1)} kN`, `Cant deficiency (derived): ${cantDeficiency(o).toFixed(0)} mm`, 'Vehicle data: Manchester Benchmark vehicle 1 unless changed; some mounting heights identified from its published modes'] : []), '',
       `Ride duration: ${endTime().toFixed(2)} s`, `Camera at the start: ${CAMS[o.cam]}`, `Playback speed: ${+filmRate().toFixed(3)}x`, ...(veh ? [`Wheelset in the readout: ${axle + 1}`] : []), '', `Outcome: ${outcome(D)}`, ...results].join('\n');
     return { name, text };
   }
@@ -416,7 +433,7 @@
     g.drawImage($('view'), 0, 0, c.width, c.height);
     g.fillStyle = '#14181cc9'; const L = lines(); g.fillRect(20, 20, 288, 23 + 29 * L.length); g.fillStyle = '#fff'; g.textBaseline = 'middle';
     L.forEach(([a, b], i) => { g.font = '500 20px Barlow, sans-serif'; g.textAlign = 'left'; g.fillText(a, 38, 46 + 29 * i); g.font = '600 20px Barlow, sans-serif'; g.textAlign = 'right'; g.fillText(b, 290, 46 + 29 * i); });
-    const cap = `${S.shape === 'straight' ? 'Straight track' : ran.radius + ' m curve'}, ${ran.speed} m/s, μ ${ran.mu.toFixed(3)}` + (S.exaggerate > 1 ? `, yaw shown ${S.exaggerate}×` : '') + (rec && rec.rate < 0.995 ? `, ${rec.rate.toFixed(2)}× speed` : '');
+    const cap = `${S.shape === 'straight' ? 'Straight track' : ran.radius + ' m curve'}, ${ran.speed} m/s, μ ${ran.mu.toFixed(3)}` + (ran.model === 'vehicle' && ran.cant && S.shape !== 'straight' ? `, cant ${ran.cant} mm` : '') + (S.exaggerate > 1 ? `, yaw shown ${S.exaggerate}×` : '') + (rec && rec.rate < 0.995 ? `, ${rec.rate.toFixed(2)}× speed` : '');
     g.textAlign = 'left'; g.font = '500 18px Barlow, sans-serif'; const w = g.measureText(cap).width;
     g.fillStyle = '#14181cc9'; g.fillRect(20, c.height - 52, w + 32, 34); g.fillStyle = '#fff'; g.fillText(cap, 36, c.height - 34);
   }
@@ -499,7 +516,7 @@
   $('vehicle-reset').onclick = () => change(Object.fromEntries(VEHICLE.map(f => [f.key, f.def])));
   $('duration-slide').oninput = e => change({ curve: lengthFor(S, +e.target.value) });
   $('duration').onchange = e => { const v = parseFloat(e.target.value); if (v > 0) change({ curve: lengthFor(S, v) }); e.target.value = durationOf(S).toFixed(1); };
-  $('model-reset').onclick = () => change(Object.fromEntries(MODEL.map(f => [f.key, f.def])));
+  $('model-reset').onclick = () => change({ contact: DEFAULTS.contact, ...Object.fromEntries(MODEL.map(f => [f.key, f.def])) });
   $('save-runs').onclick = () => {
     const keys = RIDE_KEYS, rows = [['run', ...keys, ...METRICS.map(m => m.id + (m.unit ? ` [${m.unit}]` : '')), 'outcome'].join(',')];
     for (const q of runs) if (q.done) rows.push([q.no, ...keys.map(k => q.S[k]), ...METRICS.map(m => metric(m, q.summary).replace('−', '-')), outcome(q)].join(','));
@@ -513,6 +530,7 @@
   $('sky').onchange = e => change({ sky: e.target.value });
   $('paint').onchange = e => change({ paint: +e.target.value });
   $('irregularity').onchange = e => change({ irregularity: e.target.value });
+  $('contact-model').onchange = e => change({ contact: e.target.value });
   $('playback-rate').onchange = e => change({ rate: +e.target.value });
   for (const k of ['forces', 'patches', 'scenery']) $('show-' + k).onchange = e => change({ [k]: e.target.checked });
   $('ride').onsubmit = e => { e.preventDefault(); if (scene) { start(); if (innerWidth <= 900) $('stage').scrollIntoView({ behavior: stillness ? 'auto' : 'smooth' }); } };
@@ -552,8 +570,8 @@
     sections = [RailPlots.section($('sec-L'), geo, -1), RailPlots.section($('sec-R'), geo, 1)]; maps = { L: RailPlots.patchMap($('patch-L')), R: RailPlots.patchMap($('patch-R')) };
     applyLook(); start(); requestAnimationFrame(tick);
     const study = RailStudy.create({ profiles, DEFAULTS, current: () => S, load: v => { const cam = S.cam; openSetup({ ...v, cam }); $('stage').scrollIntoView({ behavior: stillness ? 'auto' : 'smooth' }); }, save, maxTime, describe: (o, varied) => ['radius', 'speed', 'mu', 'axleLoad'].filter(k => k !== varied && applies(k, o)).filter(k => k !== 'radius' || o.shape !== 'straight').map(k => `${plain(byKey[k]).split(' ').pop().replace('load', 'axle load')} ${setting(o, k)}`).join(', ') });
-    stability = RailStability.create({ profiles, current: () => S, proposeStudy: (a, b) => { // 700 m of straight track, started 3 mm off centre
-      change({ model: 'vehicle', cam: 'vehicle', exaggerate: 1, shape: 'straight', tangent: 0, curve: 700, offset: 3, irregularity: 'none' }); study.propose('speed', a, b, 8, 'yRms');
+    stability = RailStability.create({ profiles, current: () => S, proposeStudy: (a, b) => { // 700 m of straight track, started 5 mm off centre, as in the Manchester Benchmarks
+      change({ model: 'vehicle', cam: 'vehicle', exaggerate: 1, shape: 'straight', tangent: 0, curve: 700, offset: 5, irregularity: 'none' }); study.propose('speed', a, b, 8, 'yRms');
     } });
   })();
 }

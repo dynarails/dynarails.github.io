@@ -66,8 +66,8 @@
   }
 
   // ---------------------------------------------------------- names, text
-  const SHORT = { radius: 'R', speed: 'V', mu: 'mu', axleLoad: 'P', transition: 'Lt', curve: 'Lc', tangent: 'L0', offset: 'y0', yaw: 'psi0', gauge: 'gauge', damping: 'cn', exaggerate: 'yawx' };
-  const UNIT = { 'm/s': 'mps', 'kg m²': 'kgm2', 'kN s/m': 'kNspm', 'MN/m': 'MNpm', 'kN/m': 'kNpm', cells: '', '×': '' };
+  const SHORT = { cant: 'cant', radius: 'R', speed: 'V', mu: 'mu', axleLoad: 'P', transition: 'Lt', curve: 'Lc', tangent: 'L0', offset: 'y0', yaw: 'psi0', gauge: 'gauge', damping: 'cn', exaggerate: 'yawx' };
+  const UNIT = { 'm/s': 'mps', 'kg m²': 'kgm2', 'kN s/m': 'kNspm', 'MN/m': 'MNpm', 'kN/m': 'kNpm', 'kN m/rad': 'kNmprad', 's/m': 'spm', cells: '', '×': '' };
   const LIMIT = 180; // characters, leaving room for the folder within Windows' 260
   /**
    * File name without extension: the main settings, then every other one that differs from its

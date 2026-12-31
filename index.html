@@ -29,12 +29,13 @@
 <div id="top">
   <a class="brand" href="./"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="6" fill="#b3122a"/><path fill="#fff" d="M3 12.5h26v3.5H3z"/><g fill="#fff"><rect x="6" y="5.5" width="5" height="17.5" rx="1"/><rect x="21" y="5.5" width="5" height="17.5" rx="1"/><rect x="10" y="3.5" width="2.5" height="21.5" rx="1"/><rect x="19.5" y="3.5" width="2.5" height="21.5" rx="1"/></g><path fill="#ffb3bd" d="M4.5 24.5H9V29H4.5zM23 24.5h4.5V29H23z"/></svg>dynarails</a>
   <nav class="scroll" aria-label="Sections">
-    <a href="#stage">Simulator</a><a href="#contact">Contact</a><a href="#charts">Results</a><a href="#study">Parameter study</a><a href="#stability">Stability</a><a href="#checks">Validation</a><a href="#about">About</a>
+    <a href="#stage">Simulator</a><a href="#contact">Contact</a><a href="#charts">Results</a><a href="#study">Parameter study</a><a href="#stability">Stability</a><a href="#checks">Validation</a><a href="#about">About</a><a href="learn.html">Learn</a>
   </nav>
 </div>
 <header>
   <h1>Rail wheelset animator</h1>
   <p>Simulate a wheelset or a full vehicle, compare runs, and analyse contact stress and stability.</p>
+  <a class="start" href="learn.html">New to this? Start with the tutorial</a>
 </header>
 
 <nav id="presets" class="scroll" aria-label="Ready-made animations"></nav>
@@ -70,11 +71,13 @@
         <select id="irregularity"><option value="none">Perfectly smooth</option><option value="low">Good track, light roughness</option><option value="high">Rough track</option></select>
       </label>
       <details id="model"><summary>Wheelset and contact model <span id="model-count"></span></summary>
+        <label class="pick">Contact model <select id="contact-model"></select></label>
         <div id="model-fields"></div>
-        <button type="button" id="model-reset">Reset to the paper’s values</button>
+        <p class="caution">Mass, inertias, gauge and profiles are those of <a href="https://doi.org/10.1080/00423114.2025.2480819">Liu et al. (2025)</a>. Contact damping, Kalker factor and grid are this site’s own choices.</p>
+        <button type="button" id="model-reset">Reset to the defaults</button>
       </details>
       <details id="suspension"><summary>Vehicle and suspension <span id="vehicle-count"></span></summary>
-        <p class="caution">Placeholder data. The defaults are recalled Manchester Benchmark values and have not been checked against its published table. Stiffness is per spring, one each side. There is no anti-roll bar or bump stop, so the car body rolls and sways more than a real one.</p>
+        <p class="caution">The default is vehicle 1 of the Manchester Benchmarks, a passenger coach. Stiffness and damping are per side. Bump stops and yaw damper mounts are typical values, because no open source gives them. <a href="#checks">What has been checked</a></p>
         <div id="vehicle-fields"></div>
         <button type="button" id="vehicle-reset">Reset the vehicle</button>
       </details>
@@ -106,13 +109,13 @@
 
 <section id="contact" class="band">
   <div class="head"><h2>Wheel/rail contact</h2><label id="axle-pick">Wheelset shown <select id="axle"></select></label></div>
-  <p>True-scale slices through both wheels, seen from behind. The red line is the contact patch, and the arrow is the force on the wheel.</p>
+  <p>True-scale slices through both wheels, seen from behind and square to the rails. Red marks where they touch, thicker where the pressure is higher. The arrow is the force on the wheel.</p>
   <div class="two">
     <figure><canvas id="sec-L"></canvas><figcaption id="cap-L">Left wheel</figcaption></figure>
     <figure><canvas id="sec-R"></canvas><figcaption id="cap-R">Right wheel</figcaption></figure>
   </div>
-  <div class="head"><h3>Stress in the contact patch</h3><label>Show <select id="patch-show"><option value="shear">shear stress |τ|</option><option value="hertz">normal pressure p</option><option value="use">adhesion used |τ| / μp</option></select></label></div>
-  <p>The most loaded patch of each wheel, from above, rolling to the right. Arrows show the friction stress on the wheel, and dots mark the slip zone. FASTSIM is evaluated here on a 40 × 40 grid.</p>
+  <div class="head"><h3>Stress in the contact patch</h3><label>Show <select id="patch-show"><option value="shear">shear stress |τ|</option><option value="pressure">normal pressure p</option><option value="use">adhesion used |τ| / μp</option></select></label></div>
+  <p>The most loaded patch of each wheel, from above, rolling to the right. Arrows show the friction stress on the wheel, and dots mark the slip zone.</p>
   <div class="two">
     <figure><canvas id="patch-L"></canvas><figcaption id="pcap-L"></figcaption></figure>
     <figure><canvas id="patch-R"></canvas><figcaption id="pcap-R"></figcaption></figure>
@@ -161,35 +164,49 @@
 </section>
 
 <section id="checks" class="band">
-  <h2>What has been checked</h2>
-  <div class="scroll"><table class="text">
-    <thead><tr><th>Part</th><th>Compared with</th><th>Largest difference</th></tr></thead>
+  <h2>Assumptions and validation</h2>
+  <p>Every model leaves something out. This is what the simulator assumes, how good each assumption is, and where it stops being true.</p>
+  <div class="scroll"><table class="text three" style="--b:'How good';--c:'Fails'">
+    <thead><tr><th>Assumption</th><th>How good it is</th><th>Where it fails</th></tr></thead>
     <tbody>
-      <tr><td>Single wheelset, both paper curves</td><td>This project’s Python model</td><td>0.0002 mm in y, 0.0004 mrad in ψ</td></tr>
-      <tr><td>Single wheelset, other parameters</td><td>This project’s Python model</td><td>0.002 mm, 0.003 mrad</td></tr>
-      <tr><td>Full vehicle, two curving cases</td><td>This project’s Python model</td><td>0.004 mm and 0.008 mrad for the wheelsets, 0.007 mm for the car body. Single force spikes in the flange root differ by up to 17 kN.</td></tr>
-      <tr><td>Full vehicle hunting at 90 m/s</td><td>This project’s Python model, first 1.1 s</td><td>0.06 mm until 0.5 s. After repeated flange impacts the two runs drift apart by up to 1.2 mm, but the amplitude agrees (6.46 against 6.47 mm).</td></tr>
-      <tr><td>Python wheelset model, 150 m and 100 m curves</td><td><a href="https://doi.org/10.1080/00423114.2025.2480819">Liu et al. (2025)</a></td><td>Lateral shift 5.9 mm in both on the 150 m curve; 6.25 against 6.3 mm on the 100 m curve. Critical friction is about 15% lower than in the paper, and the paper’s hunting bursts on the transition do not appear.</td></tr>
-      <tr><td>Vehicle modes at 20 m/s</td><td><a href="https://www.universalmechanism.com/downloads/10/en/10_um_loco_manchester_benchmarks.pdf">Universal Mechanism, Manchester vehicle 1</a></td><td>Bounce 1.07 Hz in both, pitch 1.29 against 1.28 Hz, lower sway 0.56 against 0.58 Hz, bogie bounce 7.2 against 7.5 Hz. Upper sway differs more, 0.91 against 1.10 Hz, and damping ratios by up to about 10 percentage points.</td></tr>
-      <tr><td>Critical speed</td><td>The same manual</td><td class="off">Does not agree: 115 m/s here, about 74 m/s there. The hunting frequency does, 3.9 Hz in both.</td></tr>
+      <tr><td><b>Contact pressure.</b> Wheel and rail are elastic half-spaces, pressed together as strips 0.4 to 1.2 mm wide.</td><td>Within 2% of a full half-space solution, from the tread to the flange root.</td><td>Above roughly 1000 MPa real rail steel starts to yield, so the highest peaks are too high.</td></tr>
+      <tr><td><b>Friction forces.</b> Kalker’s FASTSIM on every strip, for dry, clean steel.</td><td>Within 3% of the friction limit μN of a full rolling solution.</td><td>Dirt, water and leaves flatten the creep curve. Lower the Kalker factor, or let friction fall with sliding speed (<a href="http://polach.ch/data/object_4/Wear_2005.pdf">Polach 2005</a>).</td></tr>
+      <tr><td><b>Wheel and rail shapes.</b> New S1002 wheels on UIC60 rails at a 1:40 slope, the same everywhere.</td><td>The profile tables are used point by point, with yaw and roll of the wheelset.</td><td>Worn profiles touch in other places and steer differently.</td></tr>
+      <tr><td><b>Rigid parts.</b> Track, wheels, axles, car body and bogie frames do not bend.</td><td>Good for steady curving.</td><td>Flange impacts come out too hard, because real track gives way. Do not read impact peaks as real forces.</td></tr>
+      <tr><td><b>Constant speed.</b> No traction or braking. In the vehicle, every wheelset rolls freely.</td><td>Right for a coach that is pulled at steady speed.</td><td>Locomotives, braking and speed lost in curves.</td></tr>
+      <tr><td><b>Single wheelset.</b> No suspension, pressed down by extra gravity.</td><td>The same test case as in <a href="https://doi.org/10.1080/00423114.2025.2480819">Liu et al. (2025)</a>. It isolates the contact.</td><td>It is not a real train. A suspension steers and calms the wheelset.</td></tr>
+      <tr><td><b>Vehicle.</b> Linear springs, dampers on elastic mounts, an anti-roll bar and bump stops.</td><td>Masses, stiffness and damping are those of vehicle 1 in the <a href="https://www.universalmechanism.com/downloads/10/en/10_um_loco_manchester_benchmarks.pdf">Manchester Benchmarks</a>.</td><td>The heights of springs and dampers were fitted to the published modes. Bump stops and yaw damper mounts are typical values.</td></tr>
+      <tr><td><b>Track roughness.</b> Random, with the ERRI B176 spectra.</td><td>The spectra commonly used for simulation in Europe.</td><td>Single defects are missing. Gauge variation uses the alignment constant, because sources disagree on it.</td></tr>
+      <tr><td><b>Contact damping.</b> 50 kN s/m per wheel, added to settle impacts.</td><td>Steady results do not depend on it.</td><td>It shapes the peaks of flange impacts.</td></tr>
     </tbody>
   </table></div>
-  <h3>Not checked, or not modelled</h3>
-  <ul>
-    <li>Vehicle masses, inertias, stiffnesses and dampers are placeholders, so treat every vehicle result as an example.</li>
-    <li>There is no anti-roll bar, bump stop, damper series stiffness or track cant.</li>
-    <li>The track is rigid. In hunting, wheels lift and flange impact forces reach hundreds of kN, so do not read those peaks as real forces.</li>
-    <li>Contact is Hertzian with FASTSIM. Conformal contact in the flange root, the subject of the paper, needs a non-Hertzian method that is not built yet.</li>
-    <li>No result has been compared with measurements.</li>
-  </ul>
+  <h3>What has been checked</h3>
+  <div class="scroll"><table class="text three" style="--b:'Compared with';--c:'Result'">
+    <thead><tr><th>Part</th><th>Compared with</th><th>Result</th></tr></thead>
+    <tbody>
+      <tr><td>Pressure of elliptic patches</td><td>Hertz’s exact solution</td><td>Force within 0.3%, and within 2.6% for patches only a few strips wide.</td></tr>
+      <tr><td>Pressure of S1002 on UIC60, 11 positions, 40 and 80 kN</td><td>Full half-space solution on a fine grid</td><td>Force within 1.8%, peak pressure within 1.7%, patch length within 4%.</td></tr>
+      <tr><td>Friction forces, 12 positions and yaw angles</td><td>Full rolling contact solution</td><td>1.7% of μN on average (rms), 2.7% at worst.</td></tr>
+      <tr><td>Free wheelset swinging by 3 mm</td><td>Klingel’s formula</td><td>Wavelength 8.8 against 8.6 m.</td></tr>
+      <tr><td>Wheelset, 150 m curve, μ = 0.225</td><td><a href="https://doi.org/10.1080/00423114.2025.2480819">Liu et al. (2025)</a></td><td>Lateral shift 5.9 mm in both. Yaw 2.1 mrad, in the paper about 2.0 to 2.3.</td></tr>
+      <tr><td>Wheelset, 100 m curve, μ = 0.43</td><td>The same paper</td><td>Lateral shift 6.25 against 6.3 mm. Yaw 5.6 mrad. The paper’s own programs range from 3.9 to 7.0.</td></tr>
+      <tr><td>Friction below which yaw keeps growing</td><td>The same paper</td><td>100 m curve: 0.41 to 0.42, in the paper 0.39 to 0.43. 150 m curve: 0.20 to 0.21, in the paper about 0.21.</td></tr>
+      <tr><td>Nine vehicle modes below 12 Hz</td><td><a href="https://www.universalmechanism.com/downloads/10/en/10_um_loco_manchester_benchmarks.pdf">Manchester Benchmarks manual</a></td><td>Frequencies within 1%, damping within 0.3 percentage points. Partly a fit, see above.</td></tr>
+      <tr><td>Vehicle on a 150 m canted curve at 4.4 m/s</td><td>The same manual</td><td>Yaw of the four wheelsets 14.6, −2.0, 13.3, −3.3 mrad against 15.8, −0.8, 14.1, −2.5. Lateral shift about 6.2 mm against 6.9 to 7.6, probably because the manual’s track leaves the flanges more room.</td></tr>
+      <tr><td>Forces on the rails in that curve</td><td>Newton’s laws</td><td>They add up to the weight and to mass times V²/R within 0.2%.</td></tr>
+      <tr><td>Speed at which hunting lasts</td><td>The same manual</td><td class="off">Does not agree: 81 m/s at 5.5 Hz here, 74 m/s at 3.9 Hz there.</td></tr>
+    </tbody>
+  </table></div>
+  <p class="after">No result has been compared with measurements on a real track. Animations and links made before 31 December 2026 came from an older, simpler model, and give different results when they are run again.</p>
 </section>
 
 <section id="about" class="band">
   <h2>What is being simulated</h2>
   <div class="two">
-    <p>A wheelset or a full vehicle runs at constant speed on S1002 wheels and UIC60 rails at a 1:40 slope. At every step the program finds where the two shapes overlap, gets the pressure from Hertz theory and the friction forces from Kalker’s FASTSIM, then moves each wheelset sideways, vertically, in roll, yaw and spin. The vehicle adds a car body and two bogie frames with linear springs and dampers, 66 state variables in all. It runs entirely in your browser. “End” values are means over the last fifth of a ride, and the largest Y/Q uses a 2 m sliding mean.</p>
-    <p>A run stops if a wheelset turns or shifts too far. In vehicle runs, “end” values for y, ψ and δ are the leading wheelset’s, and largest values are over all four. A car body on a curve sits inside the centreline by its chord offset, which its lateral offset includes. Use it to learn and compare, not to judge the safety of a real train. The setup follows Liu, Rismantab-Sany and Vollebregt, <a href="https://doi.org/10.1080/00423114.2025.2480819">Vehicle System Dynamics (2025)</a>.</p>
+    <p>A wheelset or a full vehicle runs at constant speed on S1002 wheels and UIC60 rails. At every step the program finds where wheel and rail overlap, presses them together as elastic strips to get the pressure, and works out the friction on each strip with Kalker’s FASTSIM. Then it moves each wheelset sideways, vertically, in roll, yaw and spin. The vehicle adds a car body, two bogie frames and their suspension, 96 state variables in all. Everything runs in your browser.</p>
+    <p>A run stops if a wheelset turns or shifts too far. “End” values are means over the last fifth of a ride, and the largest Y/Q and ΣY use a 2 m sliding mean. In vehicle runs, “end” values for y, ψ and δ are the leading wheelset’s, and largest values are over all four. The dashed limits are Y/Q = 0.8 from EN 14363, Nadal’s formula for a 70° flange, and Prud’homme’s 10 kN plus a third of the axle load for ΣY.</p>
   </div>
+  <p class="after">New to this? <a href="learn.html">The tutorial</a> explains how a wheelset steers, grips and starts to hunt, and why this site exists.</p>
 </section>
 
 <footer>
@@ -197,6 +214,8 @@
     <div><p class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="6" fill="#b3122a"/><path fill="#fff" d="M3 12.5h26v3.5H3z"/><g fill="#fff"><rect x="6" y="5.5" width="5" height="17.5" rx="1"/><rect x="21" y="5.5" width="5" height="17.5" rx="1"/><rect x="10" y="3.5" width="2.5" height="21.5" rx="1"/><rect x="19.5" y="3.5" width="2.5" height="21.5" rx="1"/></g><path fill="#ffb3bd" d="M4.5 24.5H9V29H4.5zM23 24.5h4.5V29H23z"/></svg>dynarails</p>
       <p>Railway wheelset and vehicle dynamics in the browser. For learning and comparison, not for judging the safety of a real train.</p></div>
     <nav aria-label="Project links"><h2>Project</h2>
+      <a href="learn.html">Tutorial</a>
+      <a href="learn.html#why">Why this site exists</a>
       <a href="https://github.com/dynarails/dynarails.github.io">Source code</a>
       <a href="https://github.com/dynarails/dynarails.github.io/issues">Report a problem</a></nav>
     <nav aria-label="References"><h2>References</h2>
@@ -207,6 +226,7 @@
 </footer>
 
 <script src="three.min.js"></script>
+<script src="strips.js"></script>
 <script src="sim.js"></script>
 <script src="analysis.js"></script>
 <script src="quantities.js"></script>

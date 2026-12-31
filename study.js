@@ -28,9 +28,10 @@ const RailStudy = (() => {
       if (workers.length) { stop(); draw(); return note('Study stopped.'); }
       const list = values(); if (!list || list.length < 2) return note('Enter two different limits.', true);
       const key = $('study-input').value, fixed = { ...current() };
-      if (fixed.shape === 'straight' && ['radius', 'transition', 'tangent'].includes(key)) return note(`${plain(byKey[key])} has no effect on straight track. Choose a curve first.`, true);
+      if (fixed.shape === 'straight' && ['radius', 'transition', 'tangent', 'cant'].includes(key)) return note(`${plain(byKey[key])} has no effect on straight track. Choose a curve first.`, true);
       if (!applies(key, fixed)) return note(`${plain(byKey[key])} has no effect in the ${fixed.model === 'vehicle' ? 'full vehicle' : 'single wheelset'} model.`, true);
-      const time = v => { const o = { ...fixed, [key]: v }; return RailSim.makeTrack(o).length / o.speed; };
+      if (key === 'fallRate' && fixed.fall === 1) return note('This rate has no effect while friction is constant. Lower the friction left at high slip first.', true);
+      const time = v => { const o = { ...fixed, [key]: v }; return RailSim.makeTrack({ ...o, cant: 0 }).length / o.speed; };
       if (Math.max(...list.map(time)) > maxTime(fixed)) return note(`One of these rides would take more than ${maxTime(fixed)} s. Shorten the track or raise the speed.`, true);
       study = { key, fixed, points: list.map(value => ({ value, summary: null })) };
       const mine = ++token, queue = study.points.slice(), total = queue.length; let left = total;
@@ -91,7 +92,7 @@ const RailStudy = (() => {
     const loop = () => { if (study) plot.showAt(null, byKey[study.key].unit); requestAnimationFrame(loop); }; loop();
 
     // open with a finished example: friction on the 100 m paper curve
-    $('study-input').value = 'mu'; $('study-metric').value = 'psiEnd'; suggest(); $('study-from').value = '0.300'; $('study-to').value = '0.460';
+    $('study-input').value = 'mu'; $('study-metric').value = 'psiEnd'; suggest(); $('study-from').value = '0.340'; $('study-to').value = '0.500';
     fetch('example-study.json').then(r => r.json()).then(points => {
       if (study) return; study = { key: 'mu', fixed: { ...DEFAULTS }, points }; draw();
       note('Example, already worked out. Set your own range and press Run study.');
