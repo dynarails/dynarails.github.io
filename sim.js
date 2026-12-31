@@ -482,8 +482,8 @@
     [0, 127303824393 / 49829197408, -318862633887 / 49829197408, 701980252875 / 199316789632],
     [0, -282668133 / 205662961, 2019193451 / 616988883, -1453857185 / 822651844],
     [0, 40617522 / 29380423, -110615467 / 29380423, 69997945 / 29380423]];
-  const ATOL = [1e-8, 1e-9, 1e-8, 1e-8, 1e-6, 1e-6, 1e-6, 1e-6, 1e-5];
-  const RTOL = 1e-6, MAX_STEP = 2e-3;
+  const ATOL = [1e-8, 1e-9, 1e-8, 1e-8, 1e-6, 1e-6, 1e-6, 1e-6, 1e-6];
+  const RTOL = 1e-6, MAX_STEP = 1e-3; // longer steps let the wheel ring on the elastic contact (about 190 Hz)
 
   /** Output channels per time sample; per-patch channels repeat for L1 L2 R1 R2. */
   const BASE = ['t', 's', 'y', 'z', 'phi', 'psi', 'vy', 'vz', 'vphi', 'vpsi', 'w', 'spin', 'dyL', 'dzL', 'dyR', 'dzR'];
@@ -524,7 +524,7 @@
   }
 
   /** One wheelset, `x0` metres along the track at t = 0, under vertical gravity `grav`. State in the level frame. */
-  function makeWheelset({ geo, track, P, V, mu, railShift }, x0, grav) {
+  function makeWheelset({ geo, track, P, V, mu, railShift, r0 }, x0, grav) {
     /**
      * Contact patches with the forces on the wheelset, in the frame that is rolled with the rails.
      * ahead: speed of the wheelset along the track beyond V; watch: see detail().
@@ -653,17 +653,26 @@
       const x = [y * c - z * sn, z * c + y * sn, cant ? Math.asin(ez * c + ey * sn) : phi, cant ? Math.atan2(Math.sin(psi) * Math.cos(phi), ey * c - ez * sn) : psi, vy * c - vz * sn, vz * c + vy * sn, vphi, vpsi, w];
       return contact(t, x, 0, { steps }).patches;
     }
-    return { contact, rhs, record, detail };
+    /** State x with the spin at which the wheelset rolls freely, without a moment about its axle. */
+    function rolling(x) {
+      const at = w => [...x.slice(0, 8), w]; let fast = -1.1 * V / r0, slow = -0.9 * V / r0;
+      for (let k = 0; k < 40; k++) { const w = (fast + slow) / 2; if (rhs(0, at(w))[8] > 0) fast = w; else slow = w; }
+      return at((fast + slow) / 2);
+    }
+    return { contact, rhs, record, detail, rolling };
   }
 
-  /** Integrate x' = rhs(t, x) to T. sample(row, t, x) at row / fs; stop(x) ends the run early. */
-  function integrate(rhs, x, T, { atol, rtol, fs, total, sample, stop }) {
-    const D = x.length;
+  /**
+   * Integrate x' = rhs(t, x) to T. sample(row, t, x) at row / fs; stop(x) ends the run early. The relative tolerance applies
+   * to the distance from `base`: a micrometre matters in a height of half a metre, because it changes the wheel load.
+   */
+  function integrate(rhs, x, T, { atol, rtol, base, fs, total, sample, stop }) {
+    const D = x.length, size = (e, i) => Math.abs(e - base[i]);
     let t = 0, f = rhs(0, x), row = 0, stopped = null, failed = false;
     sample(row++, 0, x);
     const rms = (v, sc) => Math.sqrt(v.reduce((q, e, i) => q + (e / sc[i]) ** 2, 0) / D);
     // initial step, as scipy's select_initial_step
-    const sc0 = x.map((e, i) => atol[i] + Math.abs(e) * rtol), d0 = rms(x, sc0), d1 = rms(f, sc0);
+    const sc0 = x.map((e, i) => atol[i] + size(e, i) * rtol), d0 = rms(x.map(size), sc0), d1 = rms(f, sc0);
     const h0 = Math.min(d0 < 1e-5 || d1 < 1e-5 ? 1e-6 : 0.01 * d0 / d1, T);
     const f1 = rhs(h0, x.map((e, i) => e + h0 * f[i]));
     const d2 = rms(f1.map((e, i) => e - f[i]), sc0) / h0;
@@ -688,7 +697,7 @@
         for (let i = 0; i < D; i++) {
           let e = 0;
           for (let j = 0; j < 7; j++) e += DE[j] * K[j][i];
-          err += (e * h / (atol[i] + rtol * Math.max(Math.abs(x[i]), Math.abs(xn[i])))) ** 2;
+          err += (e * h / (atol[i] + rtol * Math.max(size(x[i], i), size(xn[i], i)))) ** 2;
         }
         err = Math.sqrt(err / D);
         if (err < 1) {
@@ -720,14 +729,15 @@
   const wheelsets = (profiles, o) => (o.vehicle ? makeVehicle : makeSingle)(profiles, o).sets;
 
   function simulate(profiles, o, onChunk) {
-    const { env, sets: [ws] } = makeSingle(profiles, o), { geo, track, V, r0 } = env, fs = o.fs || 200, z0 = staticHeight(geo, o.axleLoad / 2, env.P.contact);
+    const { env, sets: [ws] } = makeSingle(profiles, o), { geo, track, V } = env, fs = o.fs || 200, z0 = staticHeight(geo, o.axleLoad / 2, env.P.contact);
     const T = track.length / V, total = Math.floor(T * fs + 1e-9) + 1, nc = CHANNELS.length, chunk = Math.max(20, Math.round(fs / 4));
     const buf = new Float64Array(chunk * nc);
     let nb = 0, spin = 0, wPrev = null;
     const flush = info => { onChunk(buf.slice(0, nb * nc), Object.assign({ total, fs, z0 }, info)); nb = 0; };
     const [zs, phis] = o.offset ? restingPose(geo, o.offset, o.axleLoad, env.P.contact) : [z0, 0];
-    const end = integrate(ws.rhs, [o.offset || 0, zs, phis, o.yaw || 0, 0, 0, 0, 0, -V / r0], T, {
-      atol: ATOL, rtol: RTOL, fs, total, stop: x => Math.max(Math.abs(x[0]), Math.abs(x[3])) > DERAIL,
+    const start = ws.rolling([o.offset || 0, zs, phis, o.yaw || 0, 0, 0, 0, 0, 0]);
+    const end = integrate(ws.rhs, start, T, {
+      atol: ATOL, rtol: RTOL, base: [0, start[1], 0, 0, 0, 0, 0, 0, start[8]], fs, total, stop: x => Math.max(Math.abs(x[0]), Math.abs(x[3])) > DERAIL,
       sample(row, t, x) {
         if (wPrev !== null) spin += 0.5 * (x[8] + wPrev) / fs;
         wPrev = x[8];
@@ -877,7 +887,8 @@
     function initial() { // the whole vehicle shifted sideways by o.offset, resting on the rails
       const x = new Array(N).fill(0), off = o.offset || 0, [z, phi] = off ? restingPose(geo, off, load, env.P.contact) : [z0, 0];
       bodies.forEach((b, i) => { x[6 * i + 1] = off; x[6 * i + 2] = -b.h; });
-      for (let w = 0; w < 4; w++) { const a = wsAt(w); x[a] = off; x[a + 1] = z; x[a + 2] = phi; x[a + 8] = -V / r0; }
+      const start = sets[0].rolling([off, z, phi, 0, 0, 0, 0, 0, 0]);
+      for (let w = 0; w < 4; w++) start.forEach((v, k) => { x[wsAt(w) + k] = v; });
       return x;
     }
     return { rhs, initial, frame, bodies, sets, wheelset: env.P, z0, load, track, V, wx, s0, r0, geo, roll };
@@ -890,11 +901,13 @@
     const ws = [0, 1, 2, 3].map(() => new Float64Array(chunk * nc)), body = new Float64Array(chunk * nbody), spin = [0, 0, 0, 0], last = [];
     let nb = 0;
     const flush = info => { onChunk({ ws: ws.map(b => b.slice(0, nb * nc)), body: body.slice(0, nb * nbody) }, Object.assign({ total, fs, z0 }, info)); nb = 0; };
-    const x0 = v.initial(), centre = w => v.s0 + v.wx[w];
+    const x0 = v.initial(), base = new Array(x0.length).fill(0), centre = w => v.s0 + v.wx[w];
     const shift = (x, w, t) => { const a = wsAt(w), c = v.track.cant(centre(w) + V * t); return x[a] * Math.cos(c) + x[a + 1] * Math.sin(c); }; // along the plane of the rails
+    v.bodies.forEach((b, i) => { base[6 * i + 2] = -b.h; });
+    for (let w = 0; w < 4; w++) for (const k of [1, 8]) base[wsAt(w) + k] = x0[wsAt(w) + k]; // height and spin
     let now = 0; const rhs = (t, x) => { now = t; return v.rhs(t, x); };
     const end = integrate(rhs, x0, T, {
-      atol: new Array(x0.length).fill(1e-6), rtol: 1e-5, fs, total,
+      atol: new Array(x0.length).fill(1e-6), rtol: 1e-5, base, fs, total,
       stop: x => [0, 1, 2, 3].some(w => Math.abs(shift(x, w, now)) > 0.03),
       sample(row, t, x) {
         for (let w = 0; w < 4; w++) {
