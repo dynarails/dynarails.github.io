@@ -29,7 +29,7 @@
 <div id="top">
   <a class="brand" href="./"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="6" fill="#b3122a"/><path fill="#fff" d="M3 12.5h26v3.5H3z"/><g fill="#fff"><rect x="6" y="5.5" width="5" height="17.5" rx="1"/><rect x="21" y="5.5" width="5" height="17.5" rx="1"/><rect x="10" y="3.5" width="2.5" height="21.5" rx="1"/><rect x="19.5" y="3.5" width="2.5" height="21.5" rx="1"/></g><path fill="#ffb3bd" d="M4.5 24.5H9V29H4.5zM23 24.5h4.5V29H23z"/></svg>dynarails</a>
   <nav class="scroll" aria-label="Sections">
-    <a href="#stage">Simulator</a><a href="#contact">Contact</a><a href="#charts">Results</a><a href="#study">Parameter study</a><a href="#stability">Stability</a><a href="#checks">Validation</a><a href="#about">About</a><a href="learn.html">Learn</a>
+    <a href="#stage">Simulator</a><a href="#contact">Contact</a><a href="#charts">Results</a><a href="#study">Parameter study</a><a href="#stability">Stability</a><a href="#checks">Validation</a><a href="#about">About</a><a href="animator.html">Animator</a><a href="learn.html">Learn</a>
   </nav>
 </div>
 <header>
@@ -98,6 +98,7 @@
     <div id="share">
       <h2>Save and share</h2>
       <div class="row"><button id="save-video">Download video</button><button id="save-image">Save picture</button><button id="save-data">Save data</button></div>
+      <div class="row"><button id="open-animator">Open this run in the DYNARAIL Animator</button></div>
       <p class="hint">File names list the settings. Videos also hold the full list in their comment, and open here again.</p>
       <div class="row"><button id="load-video">Load settings from a video</button><input id="video-file" type="file" accept="video/mp4,video/webm" hidden></div>
       <label class="code" for="code">Setup code <span>Send it to someone and they get this animation</span></label>
@@ -215,6 +216,7 @@
     <div><p class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="6" fill="#b3122a"/><path fill="#fff" d="M3 12.5h26v3.5H3z"/><g fill="#fff"><rect x="6" y="5.5" width="5" height="17.5" rx="1"/><rect x="21" y="5.5" width="5" height="17.5" rx="1"/><rect x="10" y="3.5" width="2.5" height="21.5" rx="1"/><rect x="19.5" y="3.5" width="2.5" height="21.5" rx="1"/></g><path fill="#ffb3bd" d="M4.5 24.5H9V29H4.5zM23 24.5h4.5V29H23z"/></svg>dynarails</p>
       <p>Railway wheelset and vehicle dynamics in the browser. For learning and comparison, not for judging the safety of a real train.</p></div>
     <nav aria-label="Project links"><h2>Project</h2>
+      <a href="animator.html">DYNARAIL Animator</a>
       <a href="learn.html">Tutorial</a>
       <a href="learn.html#why">Why this site exists</a>
       <a href="https://github.com/dynarails/dynarails.github.io">Source code</a>
@@ -236,6 +238,8 @@
 <script src="study.js"></script>
 <script src="stability.js"></script>
 <script src="metadata.js"></script>
+<script src="animator-files.js"></script>
+<script src="animator-store.js"></script>
 <script src="app.js"></script>
 <script src="nav.js"></script>
 </body>

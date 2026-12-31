@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>DYNARAIL Animator</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Load a DYNARAIL output file, the rail and wheel profiles and the route, and watch the wheelset, every wheel-rail contact and any output channel in step.">
+<meta property="og:title" content="DYNARAIL Animator">
+<meta property="og:description" content="Animate a DYNARAIL output file in your browser: wheelset, contacts, contact patches and time histories in step.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="dynarails">
+<meta property="og:url" content="https://dynarails.github.io/animator.html">
+<meta property="og:image" content="https://dynarails.github.io/social-card.png">
+<meta name="theme-color" content="#14181c">
+<link rel="canonical" href="https://dynarails.github.io/animator.html">
+<link rel="icon" href="favicon.ico" sizes="32x32">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="animator.css">
+</head>
+<body class="animator">
+<a class="skip" href="#stage">Skip to the animation</a>
+<div id="top">
+  <a class="brand" href="./"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="6" fill="#b3122a"/><path fill="#fff" d="M3 12.5h26v3.5H3z"/><g fill="#fff"><rect x="6" y="5.5" width="5" height="17.5" rx="1"/><rect x="21" y="5.5" width="5" height="17.5" rx="1"/><rect x="10" y="3.5" width="2.5" height="21.5" rx="1"/><rect x="19.5" y="3.5" width="2.5" height="21.5" rx="1"/></g><path fill="#ffb3bd" d="M4.5 24.5H9V29H4.5zM23 24.5h4.5V29H23z"/></svg>dynarails</a>
+  <nav class="scroll" aria-label="Pages">
+    <a href="./">Simulator</a><a href="animator.html" aria-current="page">Animator</a><a href="#help">File formats</a><a href="learn.html">Learn</a>
+  </nav>
+</div>
+<header>
+  <h1>DYNARAIL Animator</h1>
+  <p>Load the six files of a DYNARAIL run and see every contact in step with every channel.</p>
+</header>
+<noscript><p class="noscript">The Animator needs JavaScript. Turn it on in your browser and reload the page.</p></noscript>
+
+<div id="banner" hidden><p></p><button id="save-inputs">Download these files</button><button id="leave-demo">Load my own files</button></div>
+
+<details id="setup" open>
+  <summary>Files and settings <span id="setup-line"></span></summary>
+  <div class="setup">
+    <section id="files" aria-label="Input files">
+      <div id="file-rows"></div>
+      <p class="hint">Drop all files here at once if you like. They stay on your computer: nothing is uploaded to a server.</p>
+      <div class="row"><button type="button" id="demo">Try the demo run</button></div>
+    </section>
+    <section id="params" aria-label="Wheelset and track parameters">
+      <div id="param-fields"></div>
+      <label class="pick">Superelevation is built with <select id="practice"><option value="low">the low rail at ground level (US)</option><option value="centre">the centreline at ground level</option></select></label>
+    </section>
+    <section id="choose" aria-label="Wheelset and columns">
+      <label class="pick">Wheelset <select id="wheelset" disabled><option>Load a *.out file</option></select></label>
+      <details id="columns"><summary>Columns <span id="column-count"></span></summary>
+        <p class="hint">Filled in from the column names. Type part of a name to change one, or its channel number.</p>
+        <div id="column-list"></div><datalist id="all-columns"></datalist>
+      </details>
+    </section>
+  </div>
+</details>
+<ul id="problems" role="status"></ul>
+
+<div id="bar">
+  <div class="go-row"><button id="begin" class="main" disabled>Start</button><button id="play-run" disabled>Play</button><button id="pause" disabled>Pause</button></div>
+  <div class="seek"><button id="back" aria-label="One row back" disabled>−1</button><input id="seek" type="range" min="0" max="1" value="0" step="1" aria-label="Position in the run" disabled><button id="forward" aria-label="One row forward" disabled>+1</button><output id="clock">–</output></div>
+  <label>Speed <select id="rate"></select></label>
+  <label>Go to <select id="jump" disabled><option value="">choose…</option></select></label>
+  <button id="export-open" disabled>Save animation</button>
+  <button id="reset">Reset saved choices</button>
+</div>
+<div id="shows">
+  <fieldset id="panel-ticks"><legend>Panels</legend></fieldset>
+  <fieldset id="extra-ticks"><legend>Extra panels</legend></fieldset>
+  <fieldset><legend>Drawing</legend>
+    <label class="tick"><input type="checkbox" id="show-trk" checked> {trk} axes</label><label class="tick"><input type="checkbox" id="show-ws" checked> {WS} axes</label><label class="tick"><input type="checkbox" id="show-glass"> See-through wheels</label><label class="tick"><input type="checkbox" id="show-pressure"> Hertz pressure in the patches</label>
+    <label>Arrows <select id="vectors"></select></label><label>Arrow length <select id="arrows"></select></label><label>Motion in p1 <select id="motion"></select></label>
+  </fieldset>
+</div>
+
+<main id="stage" tabindex="-1" aria-label="Animation panels"><div id="empty"><h2>No run loaded</h2><p>Load the six files above and press Start, or look at the demo run first.</p><button id="demo-2" class="main">Try the demo run</button></div></main>
+<section id="notes" class="band" hidden><h2>Checks on this run</h2><div id="check-list"></div><div class="tools"><button id="save-report">Save the check report</button><button id="save-values">Save the values of this moment</button></div></section>
+
+<section id="help" class="band">
+  <h2>What the Animator reads</h2>
+  <div class="scroll"><table class="text three"><thead><tr><th>File</th><th>Contents</th><th>Checks before it is accepted</th></tr></thead><tbody>
+    <tr><td><b>*.out</b></td><td data-b="Contents">Row 1: column names as LEDGER_UNIT(BODY), after Time(Sec) and Dist(M) or Dist(Ft). Row 2: channel numbers. Then one row per time step. Exponents may use E, D or Q.</td><td data-c="Checks">Row 1 is the legend row, and every row has the right number of values. A message names the row that does not fit.</td></tr>
+    <tr><td><b>*.RAL</b>, left and right</td><td>First line: number of points. Then y and z in mm, y to the left and z up, origin at the top of the rail.</td><td>The count matches and every line holds two numbers.</td></tr>
+    <tr><td><b>*.WHL</b>, left and right</td><td>The same layout. Origin at the tape line in y and at the axle in z, so the radius is in the file.</td><td>The same. For a mirrored pair, load one side and type SYMMETRIC for the other.</td></tr>
+    <tr><td><b>*.rut</b></td><td>The \ROUTE table: distance in feet, degree of curve, superelevation in inches, grade in per cent, four friction values. Positive curvature is a left curve, positive superelevation raises the left rail.</td><td>Whole, rising distances and complete rows, and the wheelset stays within the table for the whole run.</td></tr>
+  </tbody></table></div>
+  <div class="two">
+    <div><h3>How it treats your data</h3>
+      <ul><li>Every frame is one row of the file. Nothing is smoothed, interpolated in time or filled in.</li><li>A contact is drawn only while its normal force is above zero, up to four per wheel, and its curves have gaps while it is absent.</li><li>The file gives contact angles without a sign. The sign comes from the slope of the wheel profile plus the roll, and the size must agree with the file within 0.25 deg. Where it does not, the arrows are left out and the check says so.</li><li>Wheel and rail outlines may overlap slightly at a contact. That is the elastic deformation, not an error.</li></ul></div>
+    <div><h3>What is computed here</h3>
+      <ul><li>Cross-level roll, from the heights of the two rails.</li><li>Curvature, superelevation and the 3D centreline, from the route. The smoothing arcs of the route file are not applied.</li><li>Height of the axle at rest: the height at which the centred wheelset touches the rails, because the output file does not hold it.</li><li>Lateral and vertical wheel forces, L/V and Hertz peak pressure 3N / (2π·AA·BB). They are marked as computed.</li><li>In p1, web and foot of the rail and the inner part of the wheels are generic when the profile files do not reach that far.</li></ul></div>
+  </div>
+  <h3>Keys</h3><p>Space plays and pauses, the arrow keys step one row, Shift with an arrow steps ten, N and B go to the next and previous change of contacts.</p>
+</section>
+<footer>
+  <div class="foot">
+    <div><p class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="6" fill="#b3122a"/><path fill="#fff" d="M3 12.5h26v3.5H3z"/><g fill="#fff"><rect x="6" y="5.5" width="5" height="17.5" rx="1"/><rect x="21" y="5.5" width="5" height="17.5" rx="1"/><rect x="10" y="3.5" width="2.5" height="21.5" rx="1"/><rect x="19.5" y="3.5" width="2.5" height="21.5" rx="1"/></g><path fill="#ffb3bd" d="M4.5 24.5H9V29H4.5zM23 24.5h4.5V29H23z"/></svg>dynarails</p>
+      <p>Railway wheelset and vehicle dynamics in the browser. For learning and comparison, not for judging the safety of a real train.</p></div>
+    <nav aria-label="Project links"><h2>Project</h2>
+      <a href="animator.html">DYNARAIL Animator</a>
+      <a href="learn.html">Tutorial</a>
+      <a href="learn.html#why">Why this site exists</a>
+      <a href="https://github.com/dynarails/dynarails.github.io">Source code</a>
+      <a href="https://github.com/dynarails/dynarails.github.io/issues">Report a problem</a></nav>
+    <nav aria-label="References"><h2>References</h2>
+      <a href="https://doi.org/10.1080/00423114.2025.2480819">Liu et al., Vehicle System Dynamics (2025)</a>
+      <a href="https://www.universalmechanism.com/downloads/10/en/10_um_loco_manchester_benchmarks.pdf">Manchester Benchmarks manual</a>
+      <a href="https://threejs.org">3D view made with three.js</a></nav>
+  </div>
+</footer>
+
+<dialog id="ask"><form method="dialog"><h2></h2><p></p><div class="row"><button value="yes" class="main"></button><button value="no">Cancel</button></div></form></dialog>
+<dialog id="export"><form method="dialog"><h2>Save animation</h2>
+  <p>1920 × 1080, with the panels that are on. A text file with all inputs, settings and versions is saved next to it.</p>
+  <div class="grid2"><label>Type <select id="ex-type"><option value="mp4">MP4 video</option><option value="gif">GIF</option><option value="png">Picture of this moment (PNG)</option></select></label>
+  <label>Frames per second <select id="ex-fps"><option>10</option><option>15</option><option selected>30</option><option>60</option></select></label>
+  <label>From (s) <input id="ex-from" inputmode="decimal"></label><label>To (s) <input id="ex-to" inputmode="decimal"></label></div>
+  <p id="ex-note" class="hint" role="status"></p><progress id="ex-progress" max="1" value="0" hidden></progress>
+  <div class="row"><button type="button" id="ex-go" class="main">Save</button><button value="close" id="ex-close">Close</button></div></form></dialog>
+<dialog id="channels"><form method="dialog"><div class="head"><h2></h2><button value="close">Done</button></div>
+  <input id="ch-search" type="search" placeholder="Search by name or unit" aria-label="Search channels" autocomplete="off">
+  <label class="tick"><input type="checkbox" id="ch-gaps"> Gaps while a contact is absent</label><p id="ch-note" class="hint" role="status"></p><div id="ch-list"></div></form></dialog>
+
+<script src="three.min.js"></script>
+<script src="animator-core.js"></script>
+<script src="animator-panels.js"></script>
+<script src="animator-scene.js"></script>
+<script src="animator-store.js"></script>
+<script src="animator-export.js"></script>
+<script src="animator.js"></script>
+</body>
+</html>

@@ -486,7 +486,7 @@
   const RTOL = 1e-6, MAX_STEP = 1e-3; // longer steps let the wheel ring on the elastic contact (about 190 Hz)
 
   /** Output channels per time sample; per-patch channels repeat for L1 L2 R1 R2. */
-  const BASE = ['t', 's', 'y', 'z', 'phi', 'psi', 'vy', 'vz', 'vphi', 'vpsi', 'w', 'spin', 'dyL', 'dzL', 'dyR', 'dzR'];
+  const BASE = ['t', 's', 'y', 'z', 'phi', 'psi', 'vy', 'vz', 'vphi', 'vpsi', 'w', 'spin', 'dyL', 'dzL', 'dyR', 'dzR', 'x']; // x: along the track, relative to steady motion
   const PATCH = ['N', 'delta', 'Fx', 'Fy', 'Fz', 'a', 'b', 'ry', 'rz', 'uw', 'ur', 'Tg', 'nux', 'nuy', 'sp', 'rx', 'mu', 'p0'];
   const SLOTS = ['L1', 'L2', 'R1', 'R2'];
   const MEANS = ['uw', 'ur', 'rx', 'ry', 'rz', 'nux', 'nuy', 'sp', 'mu']; // of a strip patch, weighted with the load
@@ -633,10 +633,10 @@
     }
 
     /** Write one output row of CHANNELS at buf[o0]; positions and forces relative to the plane of the rails. */
-    function record(buf, o0, t, x, z0, spin) {
+    function record(buf, o0, t, x, z0, spin, along = 0) {
       const s = V * t + x0, d = railShift(s), { patches, pose: [y, z, phi, psi, vy, vz] } = contact(t, x, 0);
       buf.fill(NaN, o0, o0 + CHANNELS.length);
-      buf.set([t, s, y, z - z0, phi, psi, vy, vz, x[6], x[7], x[8], spin, d[0], d[1], d[2], d[3]], o0);
+      buf.set([t, s, y, z - z0, phi, psi, vy, vz, x[6], x[7], x[8], spin, d[0], d[1], d[2], d[3], along], o0);
       const cnt = { 1: 0, '-1': 0 };
       for (const p of patches) {
         const k = cnt[p.side]++;
@@ -913,7 +913,7 @@
         for (let w = 0; w < 4; w++) {
           const xs = x.slice(wsAt(w), wsAt(w) + 9); xs[8] += x[v.roll + 2 * w + 1] / v.r0; // spin that gives the same slip at speed V
           if (row) spin[w] += 0.5 * (xs[8] + last[w]) / fs;
-          last[w] = xs[8]; v.sets[w].record(ws[w], nb * nc, t, xs, z0, spin[w]);
+          last[w] = xs[8]; v.sets[w].record(ws[w], nb * nc, t, xs, z0, spin[w], x[v.roll + 2 * w]);
         }
         const d = v.rhs(t, x);
         v.bodies.forEach((b, i) => { // position relative to the plane of the rails; acceleration as a sensor fixed to the body measures it

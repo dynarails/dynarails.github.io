@@ -489,6 +489,14 @@
     for (let i = 0; i < D.n; i++) out.push(Array.from(row(i), v => Number.isFinite(v) ? +v.toPrecision(7) : '').join(','));
     save(provenance().name + '.csv', new Blob([out.join('\n') + '\n'], { type: 'text/csv' }));
   };
+  $('open-animator').onclick = async () => { // the run as DYNARAIL files, handed over in this browser
+    if (!D || !D.done) return note('Wait until the ride is worked out, then open it.');
+    note('Writing the files…'); await new Promise(r => setTimeout(r, 30));
+    try {
+      const o = physics(D.S), pack = { files: AnimatorFiles.fromRun({ sim: RailSim, o, ws: D.ws, n: D.n, profiles, digits: 6, every: Math.max(1, Math.round(D.fs / 100)) }), settings: AnimatorFiles.settings(RailSim, o, D.ws.length) };
+      await AnimatorStore.put('handoff', pack); location.href = 'animator.html#from-simulator';
+    } catch (e) { note('The run could not be handed over: ' + (e.message || e)); }
+  };
   $('copy').onclick = async () => {
     const text = inClaude ? encode(S) : location.href.replace(/#.*/, '') + '#' + encode(S);
     try { await navigator.clipboard.writeText(text); note(inClaude ? 'Code copied.' : 'Link copied.'); } catch (e) { $('code').select(); note('Press Ctrl+C to copy the selected code.'); }
